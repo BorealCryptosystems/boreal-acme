@@ -1,0 +1,26 @@
+[Unit]
+Description=Synchronize verified MTC landmark-relative certificate
+After=network-online.target mtc-web-server.service
+Wants=network-online.target mtc-web-server.service
+
+[Service]
+Type=simple
+User=mtc
+Group=mtc
+StateDirectory=mtc-acme-cli mtc-acme-trust mtc-acme-trust-anchor
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/mtc-acme-cli mtc watch-relative --config=/etc/mtc-acme-cli/config.json
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=20s
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

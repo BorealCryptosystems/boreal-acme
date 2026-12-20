@@ -1,0 +1,12 @@
+{
+  "directoryURL": "https://ca.example/acme/directory",
+  "allowedOrigins": [],
+  "stateDirectory": "/var/lib/mtc-acme-cli/generic-account",
+  "rootCAFile": "/etc/mtc-acme-cli/generic-root.pem",
+  "certificateRootCAFile": "/etc/mtc-acme-cli/issuer-root.pem",
+  "timeout": "30s",
+  "termsOfServiceURL": "https://ca.example/terms",
+  "contacts": ["mailto:admin@example.org"],
+  "eabKeyID": "replace-with-issued-key-id",
+  "eabMACKeyFile": "/etc/mtc-acme-cli/generic-eab-mac.key"
+}

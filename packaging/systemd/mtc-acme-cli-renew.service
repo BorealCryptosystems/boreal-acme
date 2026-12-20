@@ -1,0 +1,20 @@
+[Unit]
+Description=Renew an MTC certificate when due
+After=network-online.target mtc-web-server.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=mtc
+Group=mtc
+UMask=0077
+StateDirectory=mtc-acme-cli mtc-acme-trust mtc-acme-trust-anchor
+StateDirectoryMode=0700
+ExecStart=/usr/local/bin/mtc-acme-cli mtc renew-due --config=/etc/mtc-acme-cli/config.json
+TimeoutStartSec=31min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
