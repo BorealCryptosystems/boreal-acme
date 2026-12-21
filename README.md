@@ -36,10 +36,14 @@ landmark-relative representation without restarting.
 
 ## Renewal and recovery
 
-The local `mtc renew-due` command uses ACME Renewal Information when it
-provides a usable window. Otherwise it schedules renewal two thirds of the
-way through the certificate lifetime. The client verifies the current
-certificate before making that decision. A failed verification stops renewal.
+The local `mtc renew-due` command stores the next ARI check separately from
+the renewal time. It follows the CA's `Retry-After` interval and keeps a
+local fallback when renewal advice is unavailable. A recorded renewal can
+resume after the previous certificate expires, subject to current trust and
+revocation checks. The replacement must be valid at installation.
+
+Use `mtc update-trust` to revalidate the local issuance against an explicitly
+pinned successor policy. The HTTPS server manages its trust independently.
 
 The [operator guide](INSTALL.md) covers building the CLI against a pinned
 [Bigfoot CA](https://github.com/BorealCryptosystems/bigfoot-ca) revision,

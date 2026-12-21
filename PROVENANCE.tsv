@@ -1,2 +1,3 @@
 destination	source repository	source path	source SHA-256	licence	status
 LICENSE	BorealCryptosystems/bigfoot-ca	LICENSE	638D1BD43F692158FC0EC9AEF72AF65F6C291DB7E2A59E7247D6716E1EFC968B	Apache-2.0	copied exactly
+cmd/mtc-acme-cli/mtc_fixture_linux_amd64_test.go	BorealCryptosystems/mtc-https@4a6320f57819400dc7ecd930f96524a4d7b4f0fa	internal/activation/revocation_linux_amd64_test.go	D17EB7DD3257441BA82A00B92E4D9A50AC8226F39BF32CA4F3F16B64FFCF8E77	Apache-2.0	adapted signed test fixture, source notice preserved

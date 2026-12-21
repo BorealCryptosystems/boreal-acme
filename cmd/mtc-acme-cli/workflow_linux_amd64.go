@@ -76,21 +76,7 @@ func openWorkflow(config config, limits durations) (*workflow, error) {
 			SocketPath: config.ControlSocket, Timeout: limits.control,
 		},
 	}
-	result.verify = mtcverify.Verifier{
-		State: trust, Domain: config.Domain,
-		MaxPolicy: config.MaxPolicyBytes,
-		Distribution: transport.PublicDistributionClient{
-			State: trust, Timeout: limits.distribution,
-			MaxPolicyBytes:      config.MaxPolicyBytes,
-			MaxCheckpointBytes:  config.MaxCheckpointBytes,
-			MaxLandmarkBytes:    config.MaxLandmarkBytes,
-			MaxActiveLandmarks:  config.MaxActiveLandmarks,
-			MaxTileRequests:     config.MaxTileRequests,
-			MaxEntryBundleBytes: config.MaxEntryBytes,
-			MaxCheckpointAge:    limits.checkpointAge,
-			MaxFutureSkew:       limits.futureSkew,
-		},
-	}
+	result.verify = localVerifier(config, limits, trust)
 	snapshot, err := trust.Snapshot()
 	if err != nil {
 		_ = result.close()
@@ -102,6 +88,11 @@ func openWorkflow(config config, limits durations) (*workflow, error) {
 		policy.Purpose != x509.ExtKeyUsageServerAuth ||
 		(policy.DNSName != "" &&
 			!dnsidentity.EqualResponseName(policy.DNSName, config.Domain)) {
+		_ = result.close()
+		return nil, errWorkflow
+	}
+	active, found, err := store.LoadActive()
+	if err != nil || found && active.PolicyDigest != hex.EncodeToString(snapshot.Digest[:]) {
 		_ = result.close()
 		return nil, errWorkflow
 	}
@@ -376,6 +367,8 @@ func (w *workflow) issue(ctx context.Context,
 		}
 		createdCSR = csrArtifact
 	}
+	// Persist the start of verification even if newOrder completes after expiry.
+	startedAt := time.Now().UTC().Format(time.RFC3339)
 	if operation != "issue" {
 		previousKey, err := w.state.ReadArtifact(active.SubjectArtifact)
 		if err != nil {
@@ -394,9 +387,17 @@ func (w *workflow) issue(ctx context.Context,
 		if err != nil {
 			return state.Receipt{}, err
 		}
-		previous, err := w.verify.Standalone(ctx, ca.MTCBundle{
-			PEM: previousPEM, AnchorID: caID,
-		}, oldSigner)
+		bundle := ca.MTCBundle{PEM: previousPEM, AnchorID: caID}
+		var previous mtcverify.Issuance
+		if hasPending {
+			started, parseErr := time.Parse(time.RFC3339, pending.CreatedAt)
+			if parseErr != nil {
+				return state.Receipt{}, errWorkflow
+			}
+			previous, err = w.verify.Predecessor(ctx, bundle, oldSigner, started)
+		} else {
+			previous, err = w.verify.Standalone(ctx, bundle, oldSigner)
+		}
 		if err != nil || previous.Serial != active.Serial ||
 			previous.TBSDigest != active.TBSDigest ||
 			previous.PolicyDigest != active.PolicyDigest ||
@@ -470,7 +471,7 @@ func (w *workflow) issue(ctx context.Context,
 				Replaces:                replaces,
 				CSRDigest:               hex.EncodeToString(csrHash[:]),
 				RequestDigest:           hex.EncodeToString(requestHash[:]),
-				CreatedAt:               time.Now().UTC().Format(time.RFC3339),
+				CreatedAt:               startedAt,
 			})
 		}
 		w.flow.OnKnownOrder = w.state.SaveKnownCreationOrderURL
@@ -487,7 +488,7 @@ func (w *workflow) issue(ctx context.Context,
 				PreviousSubjectArtifact: previousSubject,
 				PreviousPrimaryArtifact: previousPrimary,
 				Replaces:                w.flow.LastReplaces,
-				CreatedAt:               time.Now().UTC().Format(time.RFC3339),
+				CreatedAt:               startedAt,
 			}); err != nil {
 				return err
 			}
@@ -745,4 +746,22 @@ func acknowledged(response control.Response, stage state.Stage,
 		return response.LandmarkID == landmark
 	}
 	return response.LandmarkID == ""
+}
+
+func localVerifier(config config, limits durations, trust *truststate.Store) mtcverify.Verifier {
+	return mtcverify.Verifier{
+		State: trust, Domain: config.Domain,
+		MaxPolicy: config.MaxPolicyBytes,
+		Distribution: transport.PublicDistributionClient{
+			State: trust, Timeout: limits.distribution,
+			MaxPolicyBytes:      config.MaxPolicyBytes,
+			MaxCheckpointBytes:  config.MaxCheckpointBytes,
+			MaxLandmarkBytes:    config.MaxLandmarkBytes,
+			MaxActiveLandmarks:  config.MaxActiveLandmarks,
+			MaxTileRequests:     config.MaxTileRequests,
+			MaxEntryBundleBytes: config.MaxEntryBytes,
+			MaxCheckpointAge:    limits.checkpointAge,
+			MaxFutureSkew:       limits.futureSkew,
+		},
+	}
 }

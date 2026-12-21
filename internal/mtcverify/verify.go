@@ -54,7 +54,7 @@ func (v Verifier) Standalone(ctx context.Context, bundle ca.MTCBundle,
 	if signer == nil || v.Domain == "" {
 		return Issuance{}, ErrVerify
 	}
-	return v.verifyStandalone(ctx, bundle, func(leaf *x509.Certificate) bool {
+	return v.verifyStandalone(ctx, bundle, time.Time{}, func(leaf *x509.Certificate) bool {
 		return matchesIdentity(leaf, signer, v.Domain)
 	})
 }
@@ -65,6 +65,30 @@ func (v Verifier) Standalone(ctx context.Context, bundle ca.MTCBundle,
 func (v Verifier) StandaloneCSR(ctx context.Context, bundle ca.MTCBundle,
 	csr *x509.CertificateRequest,
 ) (Issuance, error) {
+	return v.standaloneCSR(ctx, bundle, csr, time.Time{})
+}
+
+// PredecessorCSR is restricted to a recorded renewal or rekey. The caller
+// must also match the verified DER digest against the saved operation.
+func (v Verifier) PredecessorCSR(ctx context.Context, bundle ca.MTCBundle, csr *x509.CertificateRequest, at time.Time) (Issuance, error) {
+	if at.IsZero() || at.After(time.Now()) {
+		return Issuance{}, ErrVerify
+	}
+	return v.standaloneCSR(ctx, bundle, csr, at)
+}
+
+// Predecessor authenticates a locally retained predecessor for a pending
+// order. It never authorizes installation or a fresh renewal.
+func (v Verifier) Predecessor(ctx context.Context, bundle ca.MTCBundle, signer crypto.Signer, at time.Time) (Issuance, error) {
+	if signer == nil || v.Domain == "" || at.IsZero() || at.After(time.Now()) {
+		return Issuance{}, ErrVerify
+	}
+	return v.verifyStandalone(ctx, bundle, at, func(leaf *x509.Certificate) bool {
+		return matchesIdentity(leaf, signer, v.Domain)
+	})
+}
+
+func (v Verifier) standaloneCSR(ctx context.Context, bundle ca.MTCBundle, csr *x509.CertificateRequest, at time.Time) (Issuance, error) {
 	names, err := dnsidentity.CSRNames(csr)
 	if err != nil {
 		return Issuance{}, ErrVerify
@@ -74,16 +98,22 @@ func (v Verifier) StandaloneCSR(ctx context.Context, bundle ca.MTCBundle,
 	} else {
 		v.Domain = ""
 	}
-	return v.verifyStandalone(ctx, bundle, func(leaf *x509.Certificate) bool {
+	return v.verifyStandalone(ctx, bundle, at, func(leaf *x509.Certificate) bool {
 		return matchesCSRIdentity(leaf, csr)
 	})
 }
 
-func (v Verifier) verifyStandalone(ctx context.Context, bundle ca.MTCBundle,
+// Only leaf expiry is historical. The trust policy, issuer, revocation
+// checks and proof verification always use current time.
+func predecessorValidAt(leaf *x509.Certificate, at time.Time) bool {
+	return leaf != nil && (at.IsZero() || (!at.Before(leaf.NotBefore) && at.Before(leaf.NotAfter) && !at.After(time.Now())))
+}
+
+func (v Verifier) verifyStandalone(ctx context.Context, bundle ca.MTCBundle, at time.Time,
 	match func(*x509.Certificate) bool,
 ) (Issuance, error) {
 	if v.Generic {
-		return v.verifyGenericStandalone(ctx, bundle, match)
+		return v.verifyGenericStandalone(ctx, bundle, at, match)
 	}
 	policy, trust, digest, err := v.policy()
 	if err != nil || bundle.Pending || match == nil ||
@@ -99,8 +129,17 @@ func (v Verifier) verifyStandalone(ctx context.Context, bundle ca.MTCBundle,
 	if err != nil {
 		return Issuance{}, err
 	}
-	leaf, err := verified.VerifyStandalone(der)
-	if err != nil || !match(leaf) {
+	var leaf *x509.Certificate
+	if at.IsZero() {
+		leaf, err = verified.VerifyStandalone(der)
+	} else {
+		current, readErr := verified.CurrentTrust()
+		if readErr != nil {
+			return Issuance{}, ErrVerify
+		}
+		leaf, err = certificate.VerifyStandaloneForLifecycle(der, current)
+	}
+	if err != nil || !predecessorValidAt(leaf, at) || !match(leaf) {
 		return Issuance{}, ErrVerify
 	}
 	if _, err := verified.CurrentTrust(); err != nil ||
@@ -121,7 +160,7 @@ func (v Verifier) verifyStandalone(ctx context.Context, bundle ca.MTCBundle,
 // Generic verification uses only the authority policy pinned in truststate.
 // It does not infer cosigners, quorum or landmarks from ACME metadata.
 func (v Verifier) verifyGenericStandalone(ctx context.Context,
-	bundle ca.MTCBundle, match func(*x509.Certificate) bool,
+	bundle ca.MTCBundle, at time.Time, match func(*x509.Certificate) bool,
 ) (Issuance, error) {
 	if ctx == nil || ctx.Err() != nil || v.State == nil || match == nil ||
 		v.MaxPolicy <= 0 || v.MaxPolicy > 1<<20 || bundle.Pending {
@@ -153,8 +192,14 @@ func (v Verifier) verifyGenericStandalone(ctx context.Context,
 	if err != nil {
 		return Issuance{}, ErrVerify
 	}
-	leaf, err := verified.VerifyStandalone(der)
-	if err != nil || !match(leaf) ||
+	var leaf *x509.Certificate
+	if at.IsZero() {
+		leaf, err = verified.VerifyStandalone(der)
+	} else {
+		trust.Certificate.Now = time.Now().UTC()
+		leaf, err = certificate.VerifyStandaloneForLifecycleWithPolicy(der, trust)
+	}
+	if err != nil || !predecessorValidAt(leaf, at) || !match(leaf) ||
 		!v.policyStillCurrent(hex.EncodeToString(snapshot.Digest[:]),
 			policy.ExpiresAt) {
 		return Issuance{}, ErrVerify

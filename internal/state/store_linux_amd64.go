@@ -492,7 +492,7 @@ func (s *Store) readUnlocked(name string, maximum int) ([]byte, error) {
 		return nil, ErrState
 	}
 	fd, err := syscall.Open(s.path(name),
-		syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
+		syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, err
 	}

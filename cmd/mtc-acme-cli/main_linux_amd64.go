@@ -32,7 +32,7 @@ var errCLIUsage = errors.New("expected the mtc or acme subcommand")
 
 const cliUsage = "Usage: mtc-acme-cli acme <command> [--mtc] [options]\n" +
 	"       mtc-acme-cli mtc <command> [options] (local MTC installer)\n" +
-	"  mtc  status, bootstrap-trust, issue, renew, rekey, sync-relative,\n" +
+	"  mtc  status, bootstrap-trust, update-trust, issue, renew, rekey, sync-relative,\n" +
 	"       watch-relative, renewal-info, renew-due, export-trust, order, resume, revoke;\n" +
 	"       account register, recover, show, update, deactivate\n" +
 	"  acme issue, renew, rekey, renewal-info, order, resume, revoke;\n" +
@@ -82,6 +82,8 @@ func runCLI(ctx context.Context, args []string, output io.Writer) error {
 			return run(ctx, args[1:], output)
 		case "bootstrap-trust":
 			return bootstrapTrust(args[2:])
+		case "update-trust":
+			return updateLocalTrust(ctx, args[2:])
 		default:
 			if !validMTCCommand(command) {
 				return errCLIUsage
@@ -167,7 +169,7 @@ func extractACMEMTCProfile(args []string) ([]string, bool, error) {
 
 func validMTCCommand(command string) bool {
 	switch command {
-	case "status", "bootstrap-trust", "issue", "renew", "rekey", "order", "resume",
+	case "status", "bootstrap-trust", "update-trust", "issue", "renew", "rekey", "order", "resume",
 		"sync-relative", "watch-relative", "renewal-info", "renew-due", "export-trust":
 		return true
 	default:

@@ -26,6 +26,11 @@ func createGenericOrder(ctx context.Context, session *genericACMESession,
 	if _, err := session.store.ReadAuthorizationIntent(); err == nil || !errors.Is(err, os.ErrNotExist) {
 		return errGenericOrderPending
 	}
+	if args.generateP256 || args.subjectKeyPath != "" {
+		if err := session.store.PrepareOrderSlot(); err != nil {
+			return errGenericOrder
+		}
+	}
 	id, err := genericstate.NewOrderOperationID()
 	if err != nil {
 		return errGenericOrder
@@ -283,7 +288,7 @@ func continueGenericOrder(ctx context.Context, session *genericACMESession,
 			return errGenericOrder
 		}
 		_, certificateChain, err := verifyProfileCertificate(ctx, session,
-			order.CertificateURL, csr, order.Identifiers, time.Now())
+			order.CertificateURL, csr, order.Identifiers, time.Time{})
 		if err != nil {
 			return err
 		}

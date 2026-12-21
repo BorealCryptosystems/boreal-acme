@@ -40,7 +40,15 @@ before a request. It uses the same RFC 8555 account, order, authorization,
 HTTP-01/DNS-01 challenge, renewal and revocation state machines, but verifies
 the returned standalone MTC representation against its public policy and
 every CSR SAN and SPKI. It does not open the local installation socket.
-`acme order list` returns only local operation IDs. `acme order remote-list`
+`acme order list` returns the working set of at most 1,024 local IDs.
+Creation reserves capacity before submission. Listing also reconciles a
+legacy overflow within the directory scan limit. Only rejected, invalid and
+valid orders can move to `completed-orders/`. The archive is private, immutable
+through the CLI and addressable by exact ID. Exhausted capacity, an unsafe
+archive or a conflicting destination fails closed. Old clients cannot resolve
+archived IDs. Retain the archive when migrating or backing up account state.
+
+`acme order remote-list`
 uses the active account's `orders` URL and follows RFC 8555 `Link: rel=next`
 pages by POST-as-GET, under the client's page, item, byte and time bounds.
 The traversal accepts at most 32 pages, 64 URLs per page and 2,048 URLs
@@ -227,6 +235,33 @@ It does not infer `/acme/{provisioner}` or `/order/{id}`. Additional approved
 origins are accepted for the account URL only; order, authorization, challenge
 and certificate resource URLs still require the directory origin. Multiple
 DNS identifiers and authorization methods beyond HTTP-01 remain open.
+
+### MTC lifecycle and polling
+
+A resumed renewal or rekey may verify an expired predecessor using the
+recorded `previousVerifiedAt` (generic) or pending `createdAt` (local).
+The time must be in the past or present and inside the certificate lifetime.
+Proof, issuer, revocation, key, identity and prior issuance bindings remain
+mandatory under current trust. New credentials always require current validity.
+
+Local `mtc update-trust` accepts the same configuration, owner-only policy
+file, version and digest arguments as local bootstrap. It requires an existing
+trust pair and no outstanding creation, order, finalize or installation intent.
+Before advancing a synchronized policy it checks any active issuance in an
+isolated store, using the existing checkpoint and enforcing CRL continuity.
+It may read pinned HTTPS distribution data during preflight and again during
+durable verification. The authenticated anchor and configuration precede the
+receipt digest update. Repeating the exact command reconciles an interruption.
+A stale receipt blocks normal operation. No server state changes.
+
+Local `mtc renew-due` persists ARI polling advice separately from renewal.
+The issuance artifact and policy digest bind the cache. A successful waiting
+response includes UTC `nextCheck` for the next ARI poll and UTC `renewAt` for
+the renewal. The timer checks both locally once per minute while idle.
+[Retry-After](https://www.rfc-editor.org/rfc/rfc9773.html#section-4.3.2)
+sets the poll interval within one minute to one day. Unavailable advice uses
+a six-hour retry and retains an earlier ARI renewal deadline. The schedule
+does not authorize issuance or replace the verification of an active key.
 
 ## External flow and ownership
 

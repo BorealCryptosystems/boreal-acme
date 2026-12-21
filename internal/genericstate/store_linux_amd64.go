@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/BorealCryptosystems/boreal-acme/internal/statekind"
@@ -59,9 +60,10 @@ type Record struct {
 }
 
 type Store struct {
-	root *os.File
-	lock *os.File
-	kind statekind.Kind
+	orders sync.Mutex
+	root   *os.File
+	lock   *os.File
+	kind   statekind.Kind
 }
 
 func Open(root string) (*Store, error) {
@@ -316,7 +318,7 @@ func (s *Store) read(name string, maximum int) ([]byte, error) {
 	if s == nil || s.root == nil {
 		return nil, ErrState
 	}
-	fd, err := syscall.Openat(int(s.root.Fd()), name, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	fd, err := syscall.Openat(int(s.root.Fd()), name, syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
 	}

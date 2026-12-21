@@ -81,9 +81,32 @@ func NewOrderOperationID() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(random[:]), nil
 }
 
+// PrepareOrderSlot checks capacity before staging private key material.
+// CreateOrderState repeats the check under the lock that protects insertion.
+func (s *Store) PrepareOrderSlot() error {
+	if s == nil {
+		return ErrState
+	}
+	s.orders.Lock()
+	defer s.orders.Unlock()
+	_, err := s.orderIDs(1)
+	return err
+}
+
 func (s *Store) CreateOrderState(state OrderState) error {
 	data, err := marshalOrderState(state)
 	if err != nil {
+		return err
+	}
+	if s == nil || s.root == nil {
+		return ErrState
+	}
+	s.orders.Lock()
+	defer s.orders.Unlock()
+	if _, err := s.ReadOrderState(state.OperationID); !errors.Is(err, os.ErrNotExist) {
+		return ErrState
+	}
+	if _, err := s.orderIDs(1); err != nil {
 		return err
 	}
 	return s.writeExclusive(orderStateFile(state.OperationID), data)
@@ -93,6 +116,14 @@ func (s *Store) ReadOrderState(operationID string) (OrderState, error) {
 	if !validOrderOperationID(operationID) {
 		return OrderState{}, ErrState
 	}
+	state, err := s.readOrder(operationID)
+	if !errors.Is(err, os.ErrNotExist) {
+		return state, err
+	}
+	return s.readArchivedOrder(operationID)
+}
+
+func (s *Store) readOrder(operationID string) (OrderState, error) {
 	data, err := s.read(orderStateFile(operationID), maxGenericOrderStateBytes)
 	if err != nil {
 		return OrderState{}, err
@@ -116,7 +147,12 @@ func (s *Store) ReplaceOrderState(expected, next OrderState) error {
 		!sameOrderIdentity(expected.Identity, next.Identity) {
 		return ErrState
 	}
-	current, err := s.ReadOrderState(expected.OperationID)
+	if s == nil || !validOrderOperationID(expected.OperationID) {
+		return ErrState
+	}
+	s.orders.Lock()
+	defer s.orders.Unlock()
+	current, err := s.readOrder(expected.OperationID)
 	if err != nil || !sameOrderState(current, expected) {
 		return ErrState
 	}
@@ -127,7 +163,16 @@ func (s *Store) ReplaceOrderState(expected, next OrderState) error {
 	return s.writeAtomic(orderStateFile(next.OperationID), data)
 }
 
-func (s *Store) ListOrderOperationIDs() (ids []string, result error) {
+func (s *Store) ListOrderOperationIDs() ([]string, error) {
+	if s == nil {
+		return nil, ErrState
+	}
+	s.orders.Lock()
+	defer s.orders.Unlock()
+	return s.orderIDs(0)
+}
+
+func (s *Store) orderIDs(reserve int) (ids []string, result error) {
 	if s == nil || s.root == nil {
 		return nil, ErrState
 	}
@@ -158,15 +203,22 @@ func (s *Store) ListOrderOperationIDs() (ids []string, result error) {
 		if !validOrderOperationID(id) {
 			return nil, ErrState
 		}
-		if _, err := s.ReadOrderState(id); err != nil {
-			return nil, ErrState
-		}
 		ids = append(ids, id)
-		if len(ids) > maxGenericStoredOrders {
-			return nil, ErrState
-		}
 	}
 	sort.Strings(ids)
+	if len(ids)+reserve > maxGenericStoredOrders {
+		return s.retireOrders(ids, len(entries), reserve)
+	}
+	if len(entries)+reserve > maxGenericStateDirectoryEntries {
+		return nil, ErrState
+	}
+	if reserve == 0 {
+		for _, id := range ids {
+			if _, err := s.readOrder(id); err != nil {
+				return nil, ErrState
+			}
+		}
+	}
 	return ids, nil
 }
 

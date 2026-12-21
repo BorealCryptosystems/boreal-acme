@@ -137,7 +137,11 @@ key. When ARI is advertised, the new order sends and verifies canonical
 `replaces`. `acme renewal-info --config CONFIG --previous-operation-id ID`
 reads the suggested window; a manual renewal does not depend on that read.
 On resume, the signed CSR must still contain exactly the predecessor's DNS
-identifiers; a changed set is refused before order finalization.
+identifiers. A changed set is refused before order finalization. For a
+recorded MTC renewal or rekey, the previous certificate may have expired
+since verification. Its recorded verification time must fall within its
+validity period. The client checks the original digest, CSR, proofs, current
+trust and revocation. The replacement must be valid now.
 For the conventional ACME profile, a signed CSR can carry requested DNS
 identifiers in its SAN extension, its single DNS Common Name, or both. A Common
 Name absent from SAN becomes a separate requested identifier. CSR SAN entries
@@ -214,7 +218,16 @@ read after deactivation: an inactive account must no longer authenticate.
 A lost or unusable response keeps the protected local state uncertain;
 HTTP 401 alone does not establish that deactivation succeeded.
 
-`acme order list --config CONFIG` lists local operation IDs.
+`acme order list --config CONFIG` lists up to 1,024 unarchived local operations.
+At capacity, the client archives terminal orders under the owner-only
+`completed-orders/` directory, preferring failed orders and then valid ones
+in operation ID order. Listing can also move excess terminal records from an
+older installation. Pending and uncertain orders remain in place. If there
+is no slot, creation fails before `newOrder`. Resolve outstanding operations
+before retrying. Keep operation IDs and back up the archive with the account.
+Exact-ID lookups, including ARI predecessor references, still work. No records
+are automatically deleted, so monitor disk use. These rules apply to both
+generic profiles. The Linux filesystem must support atomic no-replace rename.
 `acme order remote-list --config CONFIG` follows the RFC 8555 account
 orders pages by signed POST-as-GET and prints `reportedOrderURLs`.
 The same command accepts `--mtc` for the separate MTC account profile.
@@ -424,6 +437,29 @@ Bootstrap rejects mismatched digest, identity, version, format and expiry;
 it does not download initial trust. The landmark number and expiry come from
 the CA `/landmarks` list over pinned HTTPS. They are not checkpoint fields.
 
+### Update local subscriber trust
+
+Obtain the successor policy, version and digest through the same independent
+channel. Finish or reconcile pending operations first. For an active issuance,
+run the update while the certificate and any installed landmark remain valid.
+
+```text
+mtc-acme-cli mtc update-trust --config=/etc/mtc-acme-cli/config.json \
+  --policy-file=/etc/mtc-acme-cli/next-policy.json \
+  --policy-version=VERSION --policy-digest=LOWERCASE-SHA256
+```
+
+This command requires existing trust state. It revalidates the active key and
+stored representations under the pinned policy, fetching the CRL and any
+required landmark proofs over HTTPS. It rejects rollback and same-version
+changes. An interrupted write may leave the policy ahead of the receipt.
+Repeat the command with the same authenticated inputs to finish the update.
+Do not restore old state to bypass the high-water marks.
+
+The command updates only the CLI. Coordinate the web server's independent
+trust configuration before a new installation. The command neither changes
+the server's trust nor replaces its active TLS generation.
+
 ## Issue and automatic relative upgrade
 
 Start the web server HTTP-01 listener and local socket. Enable the
@@ -455,19 +491,37 @@ every order response. Use `mtc renewal-info --config=...` to inspect the CA's
 suggested renewal window, bounded `retryAfter` interval and optional validated
 HTTPS `explanationURL` without creating an order. Explicit renew and rekey
 remain operator actions; they send and verify `replaces` but do not query ARI.
-Use `mtc renew-due --config=...` for unattended operation. The command
-verifies the active certificate and its local key, then selects a stable
-instant inside the ARI window. Missing or unusable ARI advice selects two
-thirds of the certificate lifetime. The JSON result reports the source,
-selected instant (UTC) and whether renewal completed. An invalid certificate
-or failed local verification stops the operation. The command uses the same
-state lock, challenge validation, replacement binding and installation as
-`mtc renew`. It resumes only a pending renewal and never confirms an
-uncertain finalize automatically. Run the command periodically from a timer.
-The supplied [systemd timer](packaging/systemd/mtc-acme-cli-renew.timer)
-runs the [renewal service](packaging/systemd/mtc-acme-cli-renew.service) every
-six hours for the demo CA. Match the
-interval to the CA's Retry-After and window length. Monitor failed jobs.
+A pending local renewal or rekey can resume after its predecessor expires
+if the recorded start falls inside the predecessor's validity period. Current
+trust, revocation, key and issuance checks still apply. This exception never
+authorizes a fresh renewal or an expired replacement.
+
+### Unattended renewal
+
+Use `mtc renew-due --config=...` with the supplied
+[systemd timer](packaging/systemd/mtc-acme-cli-renew.timer) and
+[oneshot service](packaging/systemd/mtc-acme-cli-renew.service). Install
+both units, reload the systemd unit definitions, then enable and start
+the timer. Restart an already active timer after an upgrade. It checks
+local deadlines one minute after boot and one minute after the service
+finishes. Monitor failed jobs.
+
+The first check verifies the active certificate and key before querying ARI.
+The owner-only `renewal-schedule.json` persists the decision across restarts.
+An unchanged issuance and policy need no network access until a poll or
+renewal is due. The JSON result reports `source`, `renewAt`, `renewed` and,
+while waiting, `nextCheck` for ARI. Both timestamps are UTC. Renewal takes
+priority when due, even if the next poll is later.
+
+The client chooses a stable instant in the suggested window and polls again
+after the accepted `Retry-After` interval, with a one-minute minimum and a
+24-hour maximum. The underlying client rejects intervals outside one second
+to 24 hours. Missing or unusable advice schedules another check in six hours
+and renewal at two thirds of the lifetime, keeping an earlier ARI deadline.
+Local verification failures stop the operation. A due renewal repeats the
+normal checks and installation. Only a pending renewal resumes automatically.
+An uncertain finalize still requires explicit confirmation.
+
 If a `newOrder` request has an uncertain outcome, including an
 `alreadyReplaced` response or a lost response before the pending receipt is
 durable, the creation intent remains on disk. Subsequent `issue`, `renew` or

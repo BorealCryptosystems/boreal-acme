@@ -1,10 +1,10 @@
 [Unit]
-Description=Check the MTC renewal window every six hours
+Description=Check local MTC renewal and ARI deadlines
 
 [Timer]
-OnBootSec=5min
-OnUnitActiveSec=6h
-AccuracySec=1min
+OnBootSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=1s
 
 [Install]
 WantedBy=timers.target

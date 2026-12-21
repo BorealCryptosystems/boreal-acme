@@ -31,9 +31,8 @@ type verifiedGenericPredecessor struct {
 func readVerifiedGenericPredecessor(ctx context.Context,
 	session *genericACMESession, operationID string, verifiedAt time.Time,
 ) (*verifiedGenericPredecessor, error) {
-	if verifiedAt.IsZero() {
-		verifiedAt = time.Now().UTC()
-	}
+	resumeAt := verifiedAt
+
 	previous, err := session.store.ReadOrderState(operationID)
 	if err != nil || previous.Valid == nil ||
 		previous.Identity.AccountURL != session.record.AccountURL {
@@ -53,8 +52,14 @@ func readVerifiedGenericPredecessor(ctx context.Context,
 		order.CertificateURL != previous.Valid.CertificateURL {
 		return nil, errGenericOrder
 	}
+	if verifiedAt.IsZero() {
+		verifiedAt = time.Now().UTC()
+		if !session.config.mtcProfile {
+			resumeAt = verifiedAt
+		}
+	}
 	leaf, _, err := verifyProfileCertificate(ctx, session,
-		order.CertificateURL, oldCSR, identifiers, verifiedAt)
+		order.CertificateURL, oldCSR, identifiers, resumeAt)
 	if err != nil {
 		return nil, errGenericOrder
 	}
@@ -117,7 +122,7 @@ func verifyGenericRenewalIdentity(ctx context.Context,
 	}
 	verifiedAt, err := time.Parse(time.RFC3339Nano,
 		state.Identity.PreviousVerifiedAt)
-	if err != nil {
+	if err != nil || verifiedAt.IsZero() || verifiedAt.After(time.Now()) {
 		return errGenericOrder
 	}
 	previous, err := readVerifiedGenericPredecessor(ctx, session,

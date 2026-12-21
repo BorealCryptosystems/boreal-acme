@@ -89,7 +89,10 @@ func verifyProfileCertificate(ctx context.Context, session *genericACMESession,
 	}
 	if session.config.mtcProfile {
 		return verifyMTCProfileCertificate(ctx, session, certificateURL,
-			csr, identifiers)
+			csr, identifiers, verifiedAt)
+	}
+	if verifiedAt.IsZero() {
+		verifiedAt = time.Now().UTC()
 	}
 	leaf, intermediates, err := session.client.GetGenericCertificateContext(ctx,
 		certificateURL)
@@ -108,7 +111,7 @@ func verifyProfileCertificate(ctx context.Context, session *genericACMESession,
 
 func verifyMTCProfileCertificate(ctx context.Context,
 	session *genericACMESession, certificateURL string,
-	csr *x509.CertificateRequest, identifiers []acme.Identifier,
+	csr *x509.CertificateRequest, identifiers []acme.Identifier, verifiedAt time.Time,
 ) (leaf *x509.Certificate, representation []byte, result error) {
 	config := session.config
 	expected, err := acmeflow.GenericCSRIdentifiers(csr)
@@ -154,7 +157,12 @@ func verifyMTCProfileCertificate(ctx context.Context,
 		}
 	}()
 	verifier := genericMTCVerifier(config, trust)
-	verified, err := verifier.StandaloneCSR(ctx, bundle, csr)
+	var verified mtcverify.Issuance
+	if verifiedAt.IsZero() {
+		verified, err = verifier.StandaloneCSR(ctx, bundle, csr)
+	} else {
+		verified, err = verifier.PredecessorCSR(ctx, bundle, csr, verifiedAt)
+	}
 	if err != nil || verified.Leaf == nil {
 		return nil, nil, errGenericOrder
 	}
