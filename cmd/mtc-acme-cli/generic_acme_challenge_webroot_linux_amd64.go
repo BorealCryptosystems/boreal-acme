@@ -105,13 +105,12 @@ func openVerifiedGenericWebroot(path string) (*os.File, syscall.Stat_t, error) {
 
 func trustedGenericChallengeAncestor(stat syscall.Stat_t) bool {
 	return stat.Mode&syscall.S_IFMT == syscall.S_IFDIR &&
-		(stat.Uid == 0 || stat.Uid == uint32(os.Getuid())) &&
-		stat.Mode&0022 == 0
+		(stat.Uid == 0 || stat.Uid == uint32(os.Getuid()))
 }
 
 func trustedGenericChallengeDirectory(stat syscall.Stat_t) bool {
 	return stat.Mode&syscall.S_IFMT == syscall.S_IFDIR &&
-		stat.Uid == uint32(os.Getuid()) && stat.Mode&0022 == 0
+		stat.Uid == uint32(os.Getuid())
 }
 
 func (directory *genericChallengeDirectory) Close() error {
@@ -155,7 +154,7 @@ func publishGenericHTTPChallenge(identity genericstate.ChallengeIdentity,
 	} else if !errors.Is(err, syscall.EEXIST) || !allowExisting {
 		return publication, errGenericChallenge
 	}
-	publication, err = inspectGenericHTTPChallenge(directory, identity, true)
+	publication, err = inspectGenericHTTPChallenge(directory, identity)
 	if err != nil || directory.challenge.Sync() != nil {
 		return genericstate.ChallengePublication{}, errGenericChallenge
 	}
@@ -174,7 +173,7 @@ func writeGenericChallengeProof(file *os.File, proof []byte) error {
 }
 
 func inspectGenericHTTPChallenge(directory *genericChallengeDirectory,
-	identity genericstate.ChallengeIdentity, publicize bool,
+	identity genericstate.ChallengeIdentity,
 ) (genericstate.ChallengePublication, error) {
 	fd, err := syscall.Openat(int(directory.challenge.Fd()), identity.Token,
 		syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
@@ -189,20 +188,11 @@ func inspectGenericHTTPChallenge(directory *genericChallengeDirectory,
 	var stat syscall.Stat_t
 	if syscall.Fstat(fd, &stat) != nil || stat.Mode&syscall.S_IFMT != syscall.S_IFREG ||
 		stat.Uid != uint32(os.Getuid()) || stat.Nlink != 1 ||
-		stat.Mode&0022 != 0 || stat.Size != int64(len(identity.Proof)) {
+		stat.Size != int64(len(identity.Proof)) {
 		return genericstate.ChallengePublication{}, errGenericChallenge
 	}
 	data, err := io.ReadAll(io.LimitReader(file, int64(len(identity.Proof))+1))
 	if err != nil || !bytes.Equal(data, []byte(identity.Proof)) {
-		return genericstate.ChallengePublication{}, errGenericChallenge
-	}
-	if publicize && stat.Mode&0777 != 0644 {
-		if file.Chmod(0644) != nil || file.Sync() != nil ||
-			syscall.Fstat(fd, &stat) != nil {
-			return genericstate.ChallengePublication{}, errGenericChallenge
-		}
-	}
-	if stat.Mode&0777 != 0644 {
 		return genericstate.ChallengePublication{}, errGenericChallenge
 	}
 	return genericstate.ChallengePublication{
@@ -221,7 +211,7 @@ func ensureGenericHTTPChallenge(identity genericstate.ChallengeIdentity,
 		return err
 	}
 	defer directory.Close()
-	actual, err := inspectGenericHTTPChallenge(directory, identity, false)
+	actual, err := inspectGenericHTTPChallenge(directory, identity)
 	actual.Attempts = want.Attempts
 	if err != nil || actual != want {
 		return errGenericChallenge
@@ -243,7 +233,7 @@ func removeGenericHTTPChallenge(identity genericstate.ChallengeIdentity,
 		uint64(directory.rootStat.Ino) != want.RootInode {
 		return errGenericChallenge
 	}
-	actual, err := inspectGenericHTTPChallenge(directory, identity, false)
+	actual, err := inspectGenericHTTPChallenge(directory, identity)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

@@ -68,7 +68,12 @@ For an explicitly configured third-party MTC policy, set
 `mtcTrustProfile` to `generic-policy-v1` and bootstrap a canonical
 `GenericTrustPolicyV1` with the same command below. The policy and its CA/log
 identity, version and SHA-256 digest must be independently authenticated.
-This profile supports ML-DSA-44 cosignatures and an explicit current issuer CRL.
+This profile supports ML-DSA-44 cosignatures. Its authenticated `Revocation`
+choice is `crl` or `not-required`. With `crl`, a current issuer CRL is mandatory;
+absence, invalidity or expiry refuses verification. With `not-required`, the
+policy must contain no CRL or CRL bounds, and the client performs no revocation
+check. This is a trust decision by the policy authority, not a recovery mode
+for a failed CRL download. It must be approved before accepting credentials.
 The pinned policy must require the CA cosigner with the configured CA ID and
 public key; other approved cosigners and the quorum remain configurable.
 Unrecognized cosignatures are ignored and do not satisfy the quorum when the
@@ -81,9 +86,9 @@ The independent policy publisher must first establish the cosigner-consistency
 assurance required by MTC -09 section 7.4. The CLI authenticates the exact
 policy bytes and version out of band; it does not infer subtree trust from
 ACME metadata. `Distribution: none` keeps the standalone-only behavior. Both
-modes reject unsupported algorithms and absent or stale CRLs. The local `mtc`
-subscriber workflow remains bound to the Bigfoot profile.
-Before a policy or its issuer CRL expires, install an independently authenticated
+modes reject unsupported algorithms. The local `mtc` subscriber workflow
+remains bound to the Bigfoot profile.
+Before a policy or its required issuer CRL expires, install an independently authenticated
 successor with `acme update-trust --mtc`. This local command requires the exact
 new policy file, version and pinned SHA-256 digest. It rejects a changed CA/log
 identity, a lower version and a different policy at the same version. The
@@ -266,12 +271,16 @@ exact returned URL. `acme challenge prepare --config CONFIG
 --operation-id ID --authorization-url URL --challenge-url URL --type http-01
 --webroot PATH` writes the key authorization beneath an existing
 `PATH/.well-known/acme-challenge` directory. The webroot and both nested
-directories must be owned by the CLI user, must not be writable by group or
-others, and must not be symlinks. The proof file is public, while the durable
-challenge state stays in the owner-only ACME state directory.
-The CLI writes the complete proof privately, then sets its file mode to 0644
-before reporting publication, independently of the process umask. If the HTTP
-server runs as another user, it must also have search access to every webroot
+directories must be owned by the CLI user and must not be symlinks. Their
+permission bits are not checked. A principal with write access to any of these
+directories can replace the proof after local inspection; use a protected
+webroot when that principal is not trusted. The proof file is public; the
+durable challenge state stays in the owner-only ACME state directory.
+The CLI writes a new proof privately, then sets its file mode to 0644
+before reporting publication, independently of the process umask. An existing
+exact proof keeps its original mode; the CLI does not verify that the HTTP
+server can read it. If the HTTP server runs as another user, it must also have
+search access to every webroot
 directory; the CLI cannot grant that access automatically.
 For a challenge bound to a local order, `publish` and `activate` reread that
 exact order and require it to remain pending, unexpired and linked to the

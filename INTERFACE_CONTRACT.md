@@ -111,14 +111,17 @@ and `certificate.GenericTrustStateIdentity` through an independent channel,
 then uses `acme bootstrap-trust --mtc`. The persistent configuration and
 high-water files preserve this decision across CLI restarts. A generic policy
 requires explicit CA/log identity, cosigner IDs/roles/ML-DSA-44 keys, required
-signers and quorum, certificate trust inputs, expiry and a signed current CRL.
+signers and quorum, certificate trust inputs, expiry and an explicit revocation
+choice. `crl` requires a signed current CRL. `not-required` forbids CRL material
+and limits, and performs no revocation check. The default Bigfoot policy still
+requires its CRL; a failed CRL fetch cannot change the pinned choice.
 Its distribution mode is `none` for standalone-only use or `policy` when an
 independently authenticated policy includes trusted landmark subtrees. The
 policy publisher must check each subtree against checkpoints satisfying the
 configured cosigner requirements before publishing it, per MTC -09 section
 7.4. The client verifies the selected landmark, inclusion proof, exact
-certificate body and current CRL under one policy snapshot. When the relative
-certificate advertises an individual Trust Anchor ID, it must identify that
+certificate body and the selected revocation rule under one policy snapshot.
+When the relative certificate advertises an individual Trust Anchor ID, it must identify that
 authenticated landmark. An empty property list does not alter the pinned trust
 policy. `trust_anchor_groups` patterns are decoded as bounded selection hints
 and need not match Bigfoot's single-log group pattern. No third-party

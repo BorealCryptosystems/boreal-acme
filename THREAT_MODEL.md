@@ -1,6 +1,6 @@
-# MTC subscriber server and ACME client threat model — revision 8
+# MTC subscriber server and ACME client threat model — revision 9
 
-Status: experimental implementation, 20 December 2026. Applies to both independently
+Status: experimental implementation, 21 December 2026. Applies to both independently
 distributed Linux/amd64 components described in `INTERFACE_CONTRACT.md`.
 Method: OWASP threat modeling (assets, entry points, trust boundaries,
 controls and verification), with STRIDE applied to each data flow. Likelihood
@@ -32,7 +32,7 @@ Flows and boundaries:
 | --- | --- | --- |
 | CLI ↔ ACME over HTTPS | Internet to account authority | Directory and linked URLs are constrained; JWS binds account/order; challenge and CSR relate to the authorized DNS name. ARI links remain on the directory origin; a renewal order reflects the verified predecessor identifier. |
 | CA → subscriber HTTP-01 | Internet to unauthenticated port 80 | Only an active exact token is returned at the RFC 8555 path; Host and method are checked. |
-| CLI/server → CA and mirror C2SP | Untrusted distribution to local trust | Policy is pinned; both views, signatures, consistency, freshness and revocation are checked before state promotion. |
+| CLI/server → CA and mirror C2SP | Untrusted distribution to local trust | Policy is pinned; both views, signatures, consistency and freshness are checked before state promotion. Revocation is checked when the authenticated policy requires it. |
 | CLI → server Unix socket | Local caller to credential authority | Same UID peer credentials, bounded protocol, idempotent operation, no public administration route. |
 | Server → disk and TLS memory | Untrusted files/restart to active identity | One verified generation, atomic durable pointer, no mixed key/cert, no serving unverified state. |
 | Browser → server TLS | Remote ClientHello to certificate selector | SNI and Trust Anchor IDs select only a compatible form; no implicit trust or silent fallback. |
@@ -87,6 +87,8 @@ mirror and browser behavior requires separate integration tests.
 | S20 Spoofing / rollback | A policy update changes the authority, skips revocation or leaves a mismatched receipt. M×H. | Pin bytes, version, trust identity and domain. Serialize with issuance, revalidate stored representations and bind only the same receipt. Fail closed on interruption and allow authenticated replay. | T20 Wrong pin, stale version, outstanding work, exact receipt and replay. |
 | S21 Denial of service | An ARI response or stale timer state forces polling or defers renewal. M×H. | Bound Retry-After, distinguish renewal from polling, bind cached advice to the issuance and trust policy. Reverify before renewal. | T21 Interval limits, restart, replacement, malformed state and fallback. |
 | S22 Denial of service / repudiation | A full order directory strands a new issuance or hides ARI history. M×H. | Check capacity before submission. Move only terminal records to owner-only storage and resolve predecessors by exact ID. | T22 Capacity, pending protection, archived lookup, conflicts and path refusal. |
+| S23 Tampering | A group or other writer replaces an HTTP-01 proof after local inspection; M×H. | The client checks exact content and inode before activation and cleanup, and refuses symlinks, but does not check permission bits. The CA validates the actual HTTP response. A writable directory permits a later race and must be protected by the operator if its writers are untrusted. | T23 shared path accepted; altered content, replacement inode and symlink refused before activation; external HTTP response checked in qualification. Residual race remains. |
+| S24 Tampering | A missing CRL is misread as proof of non-revocation; M×H. | Generic MTC trust selects `crl` or `not-required` in authenticated, versioned policy bytes. `crl` fails closed on missing or stale data; `not-required` explicitly omits the check and rejects mixed CRL data. No fallback on network error. | T24 both policy modes, absent/malformed CRL under `crl`, mixed material and unknown mode refused; real policy bootstrap pending. |
 
 Controls are owned by the receiving trust boundary. HTTPS transport alone
 does not authenticate log contents. A valid client certificate or possession
