@@ -1,5 +1,5 @@
 {
-  "directoryURL": "https://ca.example/acme/mtc/directory",
+  "directoryURL": "https://ca.example/directory",
   "allowedOrigins": [],
   "stateDirectory": "/var/lib/mtc-acme-client",
   "rootCAFile": "/etc/mtc-acme-client/ca-tls-root.pem",
@@ -9,7 +9,7 @@
   "eabMACKeyFile": "",
   "timeout": "30s",
   "mtcTrustConfig": "/var/lib/mtc-acme-client-trust/policy.db",
-  "mtcTrustAnchor": "/var/lib/mtc-acme-client-trust/highwater.db",
+  "mtcTrustAnchor": "/var/lib/mtc-acme-client-trust-anchor/highwater.db",
   "mtcTrustIdentity": "PINNED-CA-LOG-IDENTITY",
   "mtcMaxPolicyBytes": 1048576,
   "mtcMaxCheckpointBytes": 1048576,

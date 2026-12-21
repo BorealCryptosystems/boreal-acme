@@ -1,12 +1,12 @@
 {
-  "directoryURL": "https://ca.example/acme/mtc/directory",
+  "directoryURL": "https://ca.example/directory",
   "allowedOrigins": [],
-  "stateDirectory": "/var/lib/mtc-acme-client",
+  "stateDirectory": "/var/lib/mtc-acme-generic-policy",
   "rootCAFile": "/etc/mtc-acme-client/ca-tls-root.pem",
   "timeout": "30s",
   "mtcTrustProfile": "generic-policy-v1",
-  "mtcTrustConfig": "/var/lib/mtc-acme-client-trust/policy.db",
-  "mtcTrustAnchor": "/var/lib/mtc-acme-client-trust/highwater.db",
+  "mtcTrustConfig": "/var/lib/mtc-acme-generic-policy-trust/policy.db",
+  "mtcTrustAnchor": "/var/lib/mtc-acme-generic-policy-anchor/highwater.db",
   "mtcTrustIdentity": "PINNED-GENERIC-CA-LOG-IDENTITY",
   "mtcMaxPolicyBytes": 1048576,
   "mtcMaxBundleBytes": 1048576

@@ -1,67 +1,77 @@
-# boreal-acme
+# Boreal ACME
 
-> **Experimental software for research and interoperability testing only.**
-> Do not use this client in production. The MTC protocols are still evolving.
+Boreal ACME is a standalone command-line ACME client for Linux x86-64.
+Use `mtc-acme-cli` to manage accounts and certificates with a conventional
+CA or to experiment with post-quantum subject keys and Merkle Tree
+Certificates (MTCs). The CA's directory, advertised capabilities and your
+local trust configuration determine which operations are available.
 
-Boreal ACME is a command-line client for requesting, renewing and revoking
-certificates on Linux/amd64. The executable is named `mtc-acme-cli`. It supports
-conventional ACME and experimental Merkle Tree Certificates (MTCs).
+> **Experimental software for research and interoperability testing.**
+> Do not use it in production. MTC protocols and CA support are evolving.
 
-## Choosing a workflow
+## Getting started
 
-| Command | Use it when you want to |
-| --- | --- |
-| `acme` | Manage a conventional ACME account and certificate orders. |
-| `acme … --mtc` | Submit a signed certificate request and retrieve verified MTC representations for your own application. |
-| `mtc` | Issue and install an MTC for one DNS name on a local `mtc-web-server` instance. |
+Follow the [installation guide](INSTALL.md#installing-a-release-binary) to
+verify a release binary. To build from this checkout with Go 1.27.5, run
 
-Each workflow keeps separate state. The generic MTC client supports HTTP-01
-through a webroot and manual DNS-01. It can request certificates for multiple
-DNS names. The local installer uses HTTP-01 and a Unix socket.
-An explicitly configured issuance-only MTC test mode returns standalone bytes
-labelled unverified when independent MTC trust is unavailable; see
-[installation and configuration](INSTALL.md#choosing-a-client-profile).
+```sh
+GOWORK=off CGO_ENABLED=0 go build -mod=readonly -trimpath -o mtc-acme-cli ./cmd/mtc-acme-cli
+./mtc-acme-cli --help
+```
 
-## One issuance, two certificate representations
+The build needs only this repository and the public Go modules recorded
+in `go.mod` and `go.sum`. Choose a [configuration and private state directory](INSTALL.md#choosing-a-client-profile)
+for each workflow before registering an account.
 
-The client verifies the standalone representation against a trust policy
-that the operator authenticates separately. If the CA offers a
-landmark-relative representation, the client can retrieve it later and
-verify that it belongs to the same issuance. This lets a server offer a
-more compact certificate to a TLS client that already trusts the relevant
-landmark subtree.
+| Workflow | What it does | Where the certificate goes |
+| --- | --- | --- |
+| `acme` | Request a conventional X.509 certificate with a signed external CSR or a locally generated P-256 key. | Return the verified chain or [install it locally](INSTALL.md#conventional-x509-installation). |
+| `acme … --mtc` | Request an experimental MTC with a signed external CSR and an optional advertised ACME profile. | Return a standalone certificate to your application and optionally fetch its landmark-relative form. |
+| `mtc` | Manage one DNS name with the optional [mtc-https](https://github.com/BorealCryptosystems/mtc-https) integration. | Publish HTTP-01 and install over a protected Unix socket. Attach or synchronize the relative form when available. |
 
-In the local workflow, the CLI sends the HTTP-01 challenge response to the
-server. After issuance it sends the certificate material and the site's TLS
-private key over the local socket. The ACME account key stays with the CLI.
-The server independently verifies the installation. It can add the
-landmark-relative representation without restarting.
+## Accounts and certificate operations
 
-## Renewal and recovery
+The generic workflows support account registration, recovery, updates,
+key rollover and deactivation. Use external account binding (EAB) when
+required by the CA and configure mutual TLS (mTLS) separately for HTTPS
+client authentication.
 
-The local `mtc renew-due` command stores the next ARI check separately from
-the renewal time. It follows the CA's `Retry-After` interval and keeps a
-local fallback when renewal advice is unavailable. A recorded renewal can
-resume after the previous certificate expires, subject to current trust and
-revocation checks. The replacement must be valid at installation.
+Submit one or more DNS names, inspect orders and authorizations, and
+complete HTTP-01 through a webroot or DNS-01 manually. Keep the operation
+ID to [resume an interrupted order](INSTALL.md#order-recovery). Use
+`renew` to retain the subject key and `rekey` to replace it. When available,
+ACME Renewal Information ([RFC 9773](https://www.rfc-editor.org/rfc/rfc9773.html))
+provides renewal advice. The [revocation guide](REVOCATION.md) explains how
+to select the correct account or certificate key in each workflow.
 
-Use `mtc update-trust` to revalidate the local issuance against an explicitly
-pinned successor policy. The HTTPS server manages its trust independently.
+## Experimental MTC support
 
-The [operator guide](INSTALL.md) covers building the CLI against a pinned
-[Bigfoot CA](https://github.com/BorealCryptosystems/bigfoot-ca) revision,
-configuring each workflow, and resuming interrupted orders. End-to-end
-interoperability with a live CA, an independent mirror and a browser still
-requires separate verification.
+For verified issuance, authenticate an [MTC trust policy](INSTALL.md#obtaining-an-mtc-trust-policy)
+independently. The client checks the certificate against the CSR and
+policy, including Merkle proofs, cosignatures and the policy's revocation
+requirements. It can validate a landmark-relative representation against
+the same issuance. The generic policy supports `none`, `policy` and
+experimental `ldp-amendment-v1` distribution. A separate C2SP profile
+uses a CA and an independent mirror.
 
-## Documentation
+The [Let's Encrypt staging example](INSTALL.md#lets-encrypt-mtc-staging)
+uses `mtcshortlived` and an ML-DSA-44 subject key. Its explicit
+`mtcIssuanceOnly` mode returns **unverified** standalone data. A completed
+order does not establish trust. No live interoperability result is claimed.
 
-- [Installation and operation](INSTALL.md)
-- [Revoking a certificate](REVOCATION.md)
-- [Interface contract and protocol references](INTERFACE_CONTRACT.md)
-- [Threat model and operating assumptions](THREAT_MODEL.md)
+In the local installer workflow, the server receives the TLS private key
+and independently checks the installation. The account key stays with the
+client. The optional `bigfoot-v1` lifecycle extension requires explicit
+configuration and CA advertisement. For browser-side experiments, see
+[Boreal Chromium](https://github.com/BorealCryptosystems/boreal-chromium).
 
-## License
+## Reference
 
-See the [Apache License, Version 2.0](LICENSE) and the
-[source attribution record](PROVENANCE.tsv).
+- [Installation, configuration and recovery](INSTALL.md)
+- [Interface contract and protocol versions](INTERFACE_CONTRACT.md)
+- [Threat model](THREAT_MODEL.md) and [private security reporting](SECURITY.md)
+- [Contributing](CONTRIBUTING.md) and [change history](CHANGELOG.md)
+
+Boreal ACME is distributed under the [Apache License 2.0](LICENSE).
+See the [file-level provenance record](PROVENANCE.tsv) for adapted sources
+and [third-party notices](THIRD_PARTY_NOTICES.txt) for binary dependencies.

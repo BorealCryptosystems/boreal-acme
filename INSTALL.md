@@ -1,121 +1,266 @@
 # Installing and operating Boreal ACME
 
-> **Experimental software.** Use an isolated test environment. Read the
-> [threat model](THREAT_MODEL.md) before creating an account or handling keys.
+> **Experimental software for isolated testing.** Read the
+> [threat model](THREAT_MODEL.md) before handling keys. Keep staging and
+> production credentials, trust stores and account state separate.
+
+## Prerequisites
+
+Use Linux on x86-64 (`uname -m` reports `x86_64`), a reliable clock, a
+protected local filesystem with locking, durable writes, atomic rename and
+no-replace rename, and HTTPS access to your chosen CA. For HTTP-01 the CA
+must be able to reach the subscriber's webroot on port 80. For DNS-01 the
+operator needs control of the relevant TXT records. The CLI runs as an
+unprivileged user. Only the optional local MTC installer needs a compatible
+[mtc-https](https://github.com/BorealCryptosystems/mtc-https) server and
+its Unix socket. The supplied service units require systemd.
+
+## Installing a release binary
+
+When a Linux x86-64 release is available, use the
+[project releases](https://github.com/BorealCryptosystems/boreal-acme/releases)
+and select the intended version and architecture. Obtain its SHA-256
+manifest and signature material. Authenticate the authorized **Boreal ACME**
+signer and key fingerprint through a separate trusted channel. An unsigned
+checksum from the same download location cannot establish authenticity.
+
+Follow the signing format specified by that release. For a standalone binary
+with detached OpenPGP signatures on both the manifest and binary, set
+`BINARY`, `MANIFEST`, `MANIFEST_SIG` and `BINARY_SIG` to the absolute paths of the downloaded files. Set
+`KEYRING` to a protected, independently verified OpenPGP keyring containing
+only the authorized release key. With GnuPG and GNU coreutils, run
+
+```sh
+gpgv --keyring "$KEYRING" "$MANIFEST_SIG" "$MANIFEST" &&
+gpgv --keyring "$KEYRING" "$BINARY_SIG" "$BINARY" &&
+sha256sum -- "$BINARY"
+```
+
+Check the signing fingerprint and compare the computed digest with the
+**exact filename** in the authenticated manifest. Stop on missing evidence,
+an unexpected signer, a failed check or a mismatch. For an archive, verify
+the downloaded archive before extracting it and follow the release's
+instructions to identify its executable.
+
+For a verified standalone executable in a protected location, an administrator
+can install it with
+
+```sh
+sudo install -o root -g root -m 0755 -- "$BINARY" /usr/local/bin/mtc-acme-cli
+/usr/local/bin/mtc-acme-cli --help
+```
 
 ## Development build
 
-Use Go 1.27.5 or later on Linux/amd64. The client uses Bigfoot CA's Go workspace,
-including its local module replacements. Start in an empty directory with
-read access to the client repository. The following commands use a dedicated
-Bigfoot CA checkout because `go work edit` changes its `go.work` file.
+Use Git and Go 1.27.5 on Linux/amd64. The first build needs access to the
+public Go modules recorded in `go.mod` and `go.sum` or a populated module
+cache. No other checkout, Go workspace or live CA is required.
 
 ```sh
-git clone https://github.com/BorealCryptosystems/boreal-acme.git client
-git clone https://github.com/BorealCryptosystems/bigfoot-ca.git bigfoot-ca
-git -C bigfoot-ca checkout --detach e6e1a3e6870c484dfe8c4fa56391e8111d297be2
-cd client
-export GOWORK="$(cd ../bigfoot-ca && pwd)/go.work"
-export CGO_ENABLED=0 GOTOOLCHAIN=local
-export GOPRIVATE='github.com/BorealCryptosystems/bigfoot-ca/*'
-go work edit -use=../client
+git clone https://github.com/BorealCryptosystems/boreal-acme.git
+cd boreal-acme
+export GOWORK=off CGO_ENABLED=0 GOTOOLCHAIN=local
+go mod download
+go mod verify
 go test -mod=readonly -count=1 ./...
 go vet -mod=readonly ./...
 go build -mod=readonly -trimpath -o mtc-acme-cli ./cmd/mtc-acme-cli
 ./mtc-acme-cli --help
 ```
 
+Use `./mtc-acme-cli` in the following examples if running from the source
+tree. Record `git rev-parse HEAD` and `go version` with the build results.
+
 ## Choosing a client profile
 
-`acme` uses the RFC 8555 protocol. Add `--mtc` (or `-mtc`) to select a
-separate MTC client account/order/challenge store and an authenticated public
-trust policy before an operation starts. The generic MTC client accepts a
-caller-signed multi-SAN CSR, offers HTTP-01 webroot and manual DNS-01, and
-returns a verified standalone MTC representation without installing it.
-For a CA that advertises an ACME certificate profile, add
-`--cert-profile=NAME` to `acme issue --mtc`. The client sends that exact name
-as `profile` in the signed `newOrder` request and refuses an unadvertised or
-mismatched response. The selected profile is recorded with the order for
-subsequent `resume` calls. Omission preserves the CA's default profile;
-there is no fallback after an explicitly requested profile is refused.
+| Command | Configuration example | Purpose |
+| --- | --- | --- |
+| `acme` | [generic.json](packaging/generic-acme-account.example.json) | RFC 8555, conventional X.509 verification and optional local installation |
+| `acme … --mtc` | [mtc-client.json with generic policy](packaging/generic-mtc-policy-client.example.json) | Verified MTC output using an independently authenticated authority policy |
+| `acme … --mtc` | [mtc-client.json with C2SP distribution](packaging/generic-mtc-client.example.json) | Verified MTC output using a CA, mirror and CRL |
+| `acme … --mtc` | [staging.json](packaging/letsencrypt-mtc-staging.example.json) | Explicit issuance-only test with **unverified** output |
+| `mtc` | [config.json](packaging/config.example.json) | One DNS name, local HTTP-01 and MTC installation through the server socket |
+
+`--mtc` (also `-mtc`) must be a separate argument after `acme`. Supply it
+exactly once throughout an MTC client workflow, including account and
+challenge commands. The command prefix `mtc` selects the separate installer.
+Run `mtc-acme-cli --help` for the command list.
+
+### Files and permissions
+
+Use a dedicated account and `umask 077`. Create a separate, empty `0700`
+state directory for each CA, account and operating mode. The client marks
+the store type. **Never reuse an issuance-only directory for verified
+orders**, even though both use the MTC client marker. Create equally
+protected directories for managed X.509 installation and, when applicable,
+the two independent MTC trust stores. Keep configuration, keys, CSRs,
+private CA bundles and policy files owner-only (`0600` or stricter). Use
+absolute paths without symlinks. Keep their ancestors owned by root or the
+CLI user and protected from other writers. A root-owned sticky ancestor
+is allowed. HTTP-01 publication has separate webroot requirements below.
+
+For example, an administrator can prepare a new conventional installation
+after setting `CLI_USER` and `CLI_GROUP` to an existing dedicated identity.
+Run from the source or unpacked distribution directory and avoid overwriting
+an active configuration.
+
+```sh
+sudo install -d -m 0700 -o "$CLI_USER" -g "$CLI_GROUP" \
+  /etc/mtc-acme-cli /var/lib/mtc-acme-cli-generic
+sudo install -m 0600 -o "$CLI_USER" -g "$CLI_GROUP" \
+  packaging/generic-acme-account.example.json /etc/mtc-acme-cli/generic.json
+```
+
+Run the CLI itself as the owner of those files. Replace illustrative values
+before connecting. Use the exact HTTPS directory URL supplied by the CA.
+With `allowedOrigins: []`, resource links must stay on that origin. If the
+issuer uses separate hosts, explicitly authorize only the required HTTPS
+origins (up to 16). This applies to account, order, authorization, challenge,
+certificate and alternate URLs. An allowed origin can receive signed
+requests and, if configured, your TLS client identity. Keep operational
+output private because URLs can contain opaque tokens.
+
+### Verified MTC requests
+
+The generic MTC client accepts an externally signed CSR for one or more DNS
+names, supports HTTP-01 webroot and manual DNS-01, and returns verified
+`mtcStandalonePEM` without contacting an installation socket. To request an
+advertised certificate profile, add `--cert-profile=NAME` to `acme issue --mtc`.
+The name is sent as `profile` in the signed order and retained for resumption.
+The client refuses a missing advertisement or mismatched response. Omitting
+the option leaves the choice to the CA. The ACME profile name does not
+select the local trust policy.
+
 After a valid order, `mtc-acme-cli acme order relative --mtc --config CONFIG
---operation-id ID` reads an optional landmark-relative representation of that
-same order. It returns the verified standalone alongside the relative when
-available. `standalone-only` is a valid outcome when the CA offers no
-alternative; `pending` reports `retryAfterSeconds` for a later explicit retry.
-The command requires the authenticated landmark distribution configured for
-the MTC client and does not install either representation.
+--operation-id ID` can retrieve a landmark-relative representation of the same
+issuance. It needs authenticated landmark information. `standalone-only`
+means there was no alternate. `pending` reports `retryAfterSeconds` for
+an explicit retry. Neither representation is installed by this command.
 
-For an emission test where independently authenticated MTC trust is not yet
-available, a separate owner-only configuration may set `mtcIssuanceOnly` to
-`true` and `mtcMaxBundleBytes` to a positive bound of at most 1048576, with
-no `mtcTrust*` or distribution fields. Use a separate `stateDirectory` from
-verified workflows. The `acme account register --mtc`, `acme issue --mtc
---cert-profile=NAME --csr CSR`, and `acme resume --mtc --operation-id ID`
-commands can then exercise issuance. A valid order returns
-`mtcUnverifiedPEM` and `verificationStatus: "unverified"` after checking the
-standalone syntax and CSR identity. The output has **not** passed issuer,
-cosigner, chain, revocation, or trust policy verification and must not be
-installed or relied on as a credential. This mode does not support renewal,
-rekey, relative representation, or a verified `mtcStandalonePEM` result.
-Some test services omit the RFC 8555 `orders` account field. This mode alone
-allows that omission for account recovery and reads; a provided URL is still
-restricted to approved origins. `acme order remote-list` then fails because
-there is no server list, while locally recorded orders remain resumable.
-The default Bigfoot C2SP policy remains described in the
-[external CA profile](INTERFACE_CONTRACT.md#supported-external-mtc-ca-profile).
-For an explicitly configured third-party MTC policy, set
-`mtcTrustProfile` to `generic-policy-v1` and bootstrap a canonical
-`GenericTrustPolicyV1` with the same command below. The policy and its CA/log
-identity, version and SHA-256 digest must be independently authenticated.
-This profile supports ML-DSA-44 cosignatures. Its authenticated `Revocation`
-choice is `crl` or `not-required`. With `crl`, a current issuer CRL is mandatory;
-absence, invalidity or expiry refuses verification. With `not-required`, the
-policy must contain no CRL or CRL bounds, and the client performs no revocation
-check. This is a trust decision by the policy authority, not a recovery mode
-for a failed CRL download. It must be approved before accepting credentials.
-The pinned policy must require the CA cosigner with the configured CA ID and
-public key; other approved cosigners and the quorum remain configurable.
-Unrecognized cosignatures are ignored and do not satisfy the quorum when the
-total signature count fits the policy's configured `MaxCosignatures` bound.
-The default bound is two; a CA, mirror and GREASE proof requires a larger
-explicit bound.
-For landmark-relative representations, set the policy's `Distribution` to
-`policy` and include the active landmark sequence and trusted subtree hashes.
-The independent policy publisher must first establish the cosigner-consistency
-assurance required by MTC -09 section 7.4. The CLI authenticates the exact
-policy bytes and version out of band; it does not infer subtree trust from
-ACME metadata. `Distribution: none` keeps the standalone-only behavior. Both
-modes reject unsupported algorithms. The local `mtc` subscriber workflow
-remains bound to the Bigfoot profile.
-Before a policy or its required issuer CRL expires, install an independently authenticated
-successor with `acme update-trust --mtc`. This local command requires the exact
-new policy file, version and pinned SHA-256 digest. It rejects a changed CA/log
-identity, a lower version and a different policy at the same version. The
-generic profile does not fetch a third-party checkpoint stream or claim to
-verify its continuity. The trusted policy publisher owns that upstream check.
-Without the flag, `acme` uses the conventional ACME profile. The `mtc`
-command prefix is the separate single-domain subscriber workflow with local
-HTTP-01 socket publication and installation.
-Run `mtc-acme-cli --help` for the current command list. A bare operation
-without `acme` or `mtc` is rejected. The flag must be a separate argument;
-repeating it or using it with an unsupported MTC command is rejected.
+## Let's Encrypt MTC staging
 
-For example, `mtc-acme-cli acme issue --mtc --config=/etc/mtc-acme-cli/mtc-client.json
---csr=/path/to/request.pem` and `mtc-acme-cli acme revoke --mtc
---config=/etc/mtc-acme-cli/mtc-client.json
---certificate=/path/to/certificate.pem --signer=account` use the `mtc-client`
-state. The same commands without `--mtc` use the conventional ACME state and
-configuration. Use a separate directory with a permanent `mtc-client` marker
-and bootstrap its out-of-band trust policy before issuance.
+The [staging environment](https://letsencrypt.org/docs/staging-environment/),
+[profiles](https://letsencrypt.org/docs/profiles/) and
+[16 December 2026 announcement](https://community.letsencrypt.org/t/merkle-tree-certificates-in-staging/254759)
+describe a test CA. The announced MTC profile takes an **ML-DSA-44 subject
+key**. The CLI's ES256 account key is separate. The announcement lists no
+landmark-relative representation, MTC revocation or MTC ARI, and incomplete
+support for requesting certificate properties. Standalone retrieval does
+not require these capabilities. This procedure is for testing and makes no
+claim of successful interoperability.
 
-Use [generic-mtc-client.example.json](packaging/generic-mtc-client.example.json)
-for the Bigfoot profile or [generic-mtc-policy-client.example.json](packaging/generic-mtc-policy-client.example.json)
-for a separately approved MTC authority. The selected profile's `mtc*`
-trust fields are required with `--mtc` and refused for the conventional
-profile. The TLS CA root is separate
-from the MTC trust policy. Bootstrap the public policy from an independently
-authenticated file, exact version and SHA-256 digest:
+1. Copy [staging.json](packaging/letsencrypt-mtc-staging.example.json) to
+   `/etc/mtc-acme-cli/staging.json` with the permissions above and create
+   its dedicated state directory. The directory URL is
+   `https://acme-staging-v02.api.letsencrypt.org/directory`. Use system
+   HTTPS roots. Do not install staging issuer roots in a production store.
+2. Review the current directory metadata and terms. If you accept the
+   advertised terms, put their exact URL in `termsOfServiceURL` before
+   registration. Confirm that `meta.profiles` advertises `mtcshortlived`.
+3. Prepare an owner-only signed CSR (DER or a single PEM `CERTIFICATE REQUEST`)
+   using an ML-DSA-44 key and DNS names you control. Keep the private key
+   with the CSR creator. The CLI's `--generate-p256` is for conventional
+   orders and does not generate this CSR.
+
+```sh
+cfg=/etc/mtc-acme-cli/staging.json
+mtc-acme-cli acme account register --mtc --config="$cfg"
+mtc-acme-cli acme issue --mtc --config="$cfg" \
+  --cert-profile=mtcshortlived --csr=/etc/mtc-acme-cli/staging.csr
+```
+
+Save the returned `operationID`. A pending order can return a nonzero exit
+status. Inspect it with `acme order show --mtc` and complete the required
+[HTTP-01 or DNS-01 challenges](#generic-challenges) using the **same**
+`--mtc --config="$cfg"` on every command. Set `ID` to the saved identifier
+and resume without creating another order.
+
+```sh
+mtc-acme-cli acme resume --mtc --config="$cfg" --operation-id="$ID"
+```
+
+### Issuance-only restrictions
+
+The staging example sets `mtcIssuanceOnly` to `true` and
+`mtcMaxBundleBytes` to 1048576 (allowed range 1–1048576 bytes). Omit all
+trust, distribution and installation settings, including
+`certificateRootCAFile`. This mode requires an explicit certificate profile
+on `issue`. Use it only when testing issuance without authenticated MTC trust.
+
+Successful standalone retrieval yields `mtcUnverifiedPEM` and
+`verificationStatus: "unverified"`.
+The client checks standalone syntax, the CSR signature, DNS names and subject
+public key. It has **not** verified the issuer, certificate chain, Merkle
+proof, cosigner quorum or revocation. Never install this output or use it
+as a trusted credential. Renewal, rekey, ARI, relative retrieval and a
+verified result are unavailable in this mode. There is no automatic fallback
+from failed verification to issuance-only output.
+
+This mode tolerates a missing account `orders` URL on registration, recovery
+and account reads, including recovery after key rotation. Any supplied URL
+must still pass the origin checks.
+Without a URL, `acme order remote-list --mtc` cannot enumerate server orders.
+Locally recorded orders with a known URL remain resumable.
+
+## Obtaining an MTC trust policy
+
+For **verified** operation, obtain the exact policy bytes and CA/log
+identity from a trusted policy publisher. Authenticate the expected
+identity, positive version and lowercase SHA-256 digest through an
+independent channel. A digest calculated only from the downloaded file
+does not authenticate it. Keep the exact bytes, including their canonical
+JSON encoding. Do not reformat the file or add a newline.
+
+The CLI imports policies. It does not discover trust from the ACME
+directory or generate a trust policy from an issued certificate. A publisher
+working in this source tree can use the following encoders and validators.
+They are internal Go packages, not a separate command-line utility.
+
+- [GenericTrustPolicyV1](internal/mtc/transport/generic_trust_policy.go)
+  uses `EncodeGenericTrustPolicyV1` to validate and return canonical bytes
+  and the trust identity. Set `mtcTrustProfile` to `generic-policy-v1`.
+  Supply the CA and log identifiers, expiry, server-authentication purpose,
+  CA key, required cosigners, quorum, trust material, revocation decision
+  and explicit limits. An empty `DNSName` allows the client to check all
+  CSR names. A nonempty name constrains the order to that single name.
+- [PublicTrustPolicyV2](internal/mtc/transport/public_trust_policy.go)
+  uses `EncodePublicTrustPolicyV2`. Derive its identity from the decoded
+  trust with [TrustStateIdentity](internal/mtc/certificate/trust_identity.go).
+  This is the C2SP CA/mirror profile used when `mtcTrustProfile` is omitted
+  in a verified MTC client configuration and by the local installer.
+  It requires pinned CA and mirror prefixes, transport and issuer trust,
+  cosigner keys, and a CRL URL for current issuer-authenticated CRL retrieval.
+  See the [external CA profile](INTERFACE_CONTRACT.md#supported-external-mtc-ca-profile).
+
+Put the authenticated identity in `mtcTrustIdentity` for the generic client
+or `trustIdentity` for the local installer. Keep the configuration database
+and high-water anchor in independent restoration domains. Choose the matching
+configuration template from [the profile table](#choosing-a-client-profile).
+
+### Generic policy choices
+
+The generic policy requires the CA cosigner and supports ML-DSA-44
+cosignatures. The configured quorum and required signer set both apply.
+Unrecognized signatures cannot satisfy the quorum and still count toward
+`Limits.MaxCosignatures`. Select the bound to cover the issuer's proof.
+
+With `Revocation` set to `crl`, include a current signed issuer CRL and
+positive CRL bounds. Missing, invalid or stale data fails verification.
+With `not-required`, provide no CRL or CRL bounds. The client then performs
+no revocation check. This requires an explicit authenticated policy decision
+and must never be used to bypass a CRL retrieval failure.
+
+| `Distribution` | What the publisher supplies |
+| --- | --- |
+| `none` | Standalone verification only. No landmarks or LDP configuration. |
+| `policy` | Authenticated active landmarks and trusted subtree hashes. The publisher must establish cosigner consistency under MTC -09 §7.4 before pinning them. |
+| `ldp-amendment-v1` | [LDP retrieval settings](#optional-ldp-retrieval-for-mtc) with an agreed experimental OID. No embedded landmarks. The client retrieves and verifies the necessary evidence. |
+
+### Bootstrap and update the generic MTC client
+
+Store the policy in a private file. Use the publisher's authenticated
+version and digest in place of the example values. The HTTPS transport
+root and the MTC policy have different purposes.
 
 ```text
 mtc-acme-cli acme bootstrap-trust --mtc \
@@ -125,7 +270,7 @@ mtc-acme-cli acme bootstrap-trust --mtc \
 ```
 
 For a subsequent policy or CRL update, obtain the new file, version and digest
-through the same independent authenticated process, then run:
+through the same independent authenticated process, then run the update command.
 
 ```text
 mtc-acme-cli acme update-trust --mtc \
@@ -134,42 +279,124 @@ mtc-acme-cli acme update-trust --mtc \
   --policy-version=2 --policy-digest=PINNED_LOWERCASE_SHA256
 ```
 
-The trust state files must already exist. A same-version replay succeeds only
+For updates, the trust state files must already exist. A same-version replay succeeds only
 for identical policy bytes. An interrupted update may leave the high-water
-anchor ahead of the policy data; repeat the exact authenticated update to
+anchor ahead of the policy data. Repeat the exact authenticated update to
 recover. This command makes no ACME request or background fetch.
 
-The local `mtc issue` and `mtc resume` read each authorization and activate
-HTTP-01 through the local web server control socket. Before an activation
-request, they persist an intent bound to the exact order, account,
-authorization, challenge and token. A lost response or interrupted poll leaves
-that intent and the published proof in place. If a subsequent authorization
-read is still pending, the CLI refuses another automatic activation; an
-operator must investigate. A valid authorization clears the intent. DNS-01
-and multiple DNS names are not yet supported by this local installation flow.
-If the order has already advanced to `ready` or `valid`, the CLI reads the
-recorded authorization before finalization or installation and clears the
-intent only after it confirms `valid`.
+## Accounts, transport and EAB
 
-## Separate RFC 8555 account commands
+Use `acme account` for conventional ACME and `acme account … --mtc` for
+the MTC client. Add `--mtc` to each example below when using an MTC client
+configuration. The local installer has
+[separate account commands](#local-installer-account).
 
-`acme account register|recover|show|update|deactivate|key-change` manages a conventional
-ACME account independently of the MTC configuration, trust state, subject key
-and web server socket. The separate [`acme revoke` command](REVOCATION.md)
-revokes an explicitly supplied certificate. The generic `issue`, `order`,
-`resume`, `authorization` and `challenge` code paths cover conventional ACME
-orders and HTTP-01 or DNS-01 validation. `acme renew|rekey --config CONFIG
---csr CSR --previous-operation-id ID` uses a previously verified local order,
-the same DNS identifiers, and respectively the same or a different subject
-key. When ARI is advertised, the new order sends and verifies canonical
-`replaces`. `acme renewal-info --config CONFIG --previous-operation-id ID`
-reads the suggested window; a manual renewal does not depend on that read.
-On resume, the signed CSR must still contain exactly the predecessor's DNS
-identifiers. A changed set is refused before order finalization. For a
-recorded MTC renewal or rekey, the previous certificate may have expired
-since verification. Its recorded verification time must fall within its
-validity period. The client checks the original digest, CSR, proofs, current
-trust and revocation. The replacement must be valid now.
+Prepare a dedicated owner-only `0700` state directory and a separate `0600`
+configuration based on
+[generic-acme-account.example.json](packaging/generic-acme-account.example.json).
+The example values are placeholders. Do not use the MTC state directory.
+The generic account store, the MTC state root and its `account` subdirectory
+have distinct permanent `.state-kind` markers. An incomplete marker after a
+crash fails closed and needs operator inspection. Neither profile changes the
+directory type automatically.
+
+`directoryURL` must be HTTPS. Additional resource origins are empty by
+default and must be listed explicitly in
+`allowedOrigins`. `rootCAFile` controls only the ACME HTTPS connection.
+Omitting it uses system TLS roots. For conventional certificates,
+`certificateRootCAFile` independently selects an owner-only PEM file of
+trusted issuing roots. If absent, certificate-chain verification uses system
+roots. With an explicit file, an unreadable or invalid file fails
+closed, and its certificates are not supplemented by system roots. A private
+CA may require both fields, possibly pointing to different root files.
+The `--mtc` profile rejects `certificateRootCAFile` and requires an authenticated
+out-of-band MTC policy for verified output.
+
+Optional `clientCertificateFile` and `clientKeyFile` must be supplied together
+as owner-only absolute paths for a CA listener that requires mTLS. The CLI
+ignores ambient HTTPS proxy variables. The positive `timeout` cannot exceed
+ten minutes.
+
+For initial registration, read the CA's advertised terms, then set
+`termsOfServiceURL` to that exact URL. If the CA advertises no terms, leave the
+field empty. The CLI never invents consent during account updates. When EAB is
+required, set `eabKeyID` and `eabMACKeyFile` together. The latter is an
+owner-only file containing the **raw** 32–1024 byte MAC key, without a
+newline or base64 text. No key or EAB secret is accepted on the command line.
+`contacts` is the desired array of RFC contact URIs. Set it explicitly to
+`[]` to clear contacts with `update`.
+
+For `account`, each option may appear once, as `--name value` or
+`--name=value`. Repeated options are rejected before the account state is
+opened.
+
+Choose the command for the intended action. These examples are alternatives.
+Deactivation can permanently disable the account.
+
+```text
+mtc-acme-cli acme account register --config=/etc/mtc-acme-cli/generic.json
+mtc-acme-cli acme account recover --config=/etc/mtc-acme-cli/generic.json
+mtc-acme-cli acme account show --config=/etc/mtc-acme-cli/generic.json
+mtc-acme-cli acme account update --config=/etc/mtc-acme-cli/generic.json
+mtc-acme-cli acme account deactivate --config=/etc/mtc-acme-cli/generic.json
+mtc-acme-cli acme account key-change --config=/etc/mtc-acme-cli/generic.json
+```
+
+The ES256 account key and an intent record are synchronized before the first
+`newAccount` mutation. A failed or malformed creation response leaves
+`creation-uncertain`. Run `recover` to look up that **same key** with
+`onlyReturnExisting`. An absent account or failed lookup does not trigger
+another creation. An uncertain update remains blocked until `recover` confirms
+the requested contacts. A confirmed `deactivated` or `revoked` account is
+stored as inactive and cannot be mutated. An uncertain deactivation requires
+operator investigation if `onlyReturnExisting` still reports a valid account.
+The CLI does not repeat either mutation automatically. `show` for a locally
+inactive account is marked `localOnly`, since the key might no longer
+authenticate to the CA. `userActionRequired` displays only the validated HTTPS
+terms and action URLs for a human to visit. It never sends a false terms
+agreement.
+
+`key-change` creates and syncs a second ES256 account key before sending the
+RFC 8555 nested JWS. The previous key remains in the owner-only state until
+the command or `recover` confirms that the new key authenticates to the same
+account and the previous key is rejected. If the response or either lookup is
+uncertain, the phase remains `rotation-uncertain`. Run `acme account recover`
+to probe both keys without repeating the key-change request. If only the
+previous key is accepted, the phase becomes `rotation-retryable`. A new
+explicit `key-change` command retries the **same** persisted candidate key.
+An endpoint rejected before any POST leaves the previous key active. A typed
+server refusal on the first attempt, followed by confirmation that only the
+previous key works, also restores `active`. A response that might have reached
+the server retains the candidate. A later failure before a retry POST cannot
+discard that earlier uncertainty.
+
+If both or neither key is accepted, the state stays blocked for operator
+investigation. Back up both protected key slots and the record together.
+Restoring only one file can make recovery impossible. The local `mtc account`
+workflow has no key-change command. `acme account key-change --mtc` uses the separate MTC client store.
+
+Outputs contain account metadata and local phase, never private keys or EAB
+material. Preserve the owner-only state directory and key in protected backups.
+Account network requests inherit SIGINT/SIGTERM cancellation and a context
+deadline from the configured timeout. An interruption after a mutation was
+prepared leaves the local phase uncertain. Inspect that state before retrying.
+
+For account deactivation, a verified HTTP 200 response with `deactivated`
+status for the selected account is final. The CLI does not send a signed
+read after deactivation because an inactive account must no longer authenticate.
+A lost or unusable response keeps the protected local state uncertain.
+HTTP 401 alone does not establish that deactivation succeeded.
+
+## Generic ACME orders and renewal
+
+After registration, request a conventional certificate using an external
+signed CSR. Save the operation ID even when validation is still pending.
+
+```sh
+mtc-acme-cli acme issue --config=/etc/mtc-acme-cli/generic.json \
+  --csr=/etc/mtc-acme-cli/request.pem
+```
+
 For the conventional ACME profile, a signed CSR can carry requested DNS
 identifiers in its SAN extension, its single DNS Common Name, or both. A Common
 Name absent from SAN becomes a separate requested identifier. CSR SAN entries
@@ -177,20 +404,30 @@ of other types are refused. The issued leaf must contain only the authorized
 DNS SANs, with the chain subject to the configured trust policy. The MTC
 verifier uses the same CN/SAN CSR projection while independently verifying its
 standalone and optional landmark-relative representations.
+
 DNS identifiers returned by either ACME profile, including authorizations and
 certificate SANs, are compared without ASCII letter case after DNS syntax
 validation. The signed CSR, certificate, challenge token, URLs, trailing dots,
 IDNA spelling and wildcard shape are not rewritten.
-These paths have been built but have not been qualified against an external
-CA.
-For `acme issue|renew|rekey`, the first `finalize` POST reserves attempt 1
-in the protected order state before transmission. `acme resume
---confirm-finalize-retry` reserves at most two more attempts, only after a
-fresh read of the same order still shows `ready`. A marker created by an
-older version without a trustworthy count has no retry budget. The CLI
-refuses a new `finalize` attempt when that `ready` order has expired. It
-continues to read `processing` or `valid` orders without another POST and
-never creates a replacement order just because the budget is exhausted.
+
+For replacement, `acme renew|rekey --config CONFIG --csr CSR
+--previous-operation-id ID` uses a previously verified local order,
+the same DNS identifiers, and respectively the same or a different subject
+key. When ARI is advertised, the new order sends and verifies canonical
+`replaces`. `acme renewal-info --config CONFIG --previous-operation-id ID`
+reads the suggested window. A manual renewal does not depend on that read.
+On resume, the signed CSR must still contain exactly the predecessor's DNS
+identifiers. A changed set is refused before order finalization. For a
+recorded MTC renewal or rekey, the previous certificate may have expired
+since verification. Its recorded verification time must fall within its
+validity period. The client checks the original digest, CSR, proofs, current
+trust and revocation. The replacement must be valid now.
+
+For account-key and certificate-key revocation, see the
+[revocation guide](REVOCATION.md). It distinguishes `acme revoke`,
+`acme revoke --mtc` and `mtc revoke`.
+
+### Conventional X.509 installation
 
 For a conventional certificate with a local subject key, add
 `"installDirectory":"/absolute/owner-only/directory"` to the account
@@ -205,17 +442,18 @@ one ACME directory and account. The CLI stores the local key before `newOrder`,
 then writes the verified chain and a bound manifest before atomically
 replacing `current.json`. The JSON result names this pointer. Consumers
 must resolve the pointer and validate its referenced manifest and key/cert
-pair to identify the active generation; they must not guess the latest
+pair to identify the active generation. They must not guess the latest
 filename. `retainGenerations` defaults to 2 (active and previous) and may
 be set from 2 to 32. Generations tied to unfinished orders are protected
 from automatic cleanup. A prepared generation interrupted before its
 manifest may require explicit operator cleanup.
+
 An existing active generation can be replaced automatically only by a
 verified `renew` or `rekey` whose recorded predecessor is that active
 operation. A new managed `issue` is refused before `newOrder` when the
 installation directory already has an active generation. Reading an older
 valid order never moves `current.json` back to
-an older certificate; it still returns the verified PEM chain.
+an older certificate. It still returns the verified PEM chain.
 An independent managed issuance can use another explicit installation
 directory. The CSR-only external-key export path does not inspect or change
 an existing `current.json`.
@@ -226,44 +464,37 @@ in `certificateChainPEM` without attempting to copy, export or manage that
 private key. This mode does not update `current.json`. A transactional
 external installer is not included in this release.
 
-For `account`, each option may appear once, as `--name value` or
-`--name=value`. Repeated options are rejected before the account state is
-opened.
-
-`authorization preauthorize|deactivate` records an intent before sending a
-signed request. A well-formed ACME 4xx refusal releases that intent and reports
-failure, except `userActionRequired`; a transport error, 408/429, 5xx or
-malformed response keeps the intent for inspection. No authorization mutation
-is repeated automatically after an uncertain outcome.
-
-`authorization deactivate` also reads the exact authorization after the
-mutation response. If that read fails or does not confirm `deactivated`, the
-intent remains; `authorization show` can reconcile it without a second POST.
-
-For account deactivation, a verified HTTP 200 response with `deactivated`
-status for the selected account is final. The CLI does not send a signed
-read after deactivation: an inactive account must no longer authenticate.
-A lost or unusable response keeps the protected local state uncertain;
-HTTP 401 alone does not establish that deactivation succeeded.
+### Order recovery
 
 `acme order list --config CONFIG` lists up to 1,024 unarchived local operations.
 At capacity, the client archives terminal orders under the owner-only
 `completed-orders/` directory, preferring failed orders and then valid ones
-in operation ID order. Listing can also move excess terminal records from an
-older installation. Pending and uncertain orders remain in place. If there
+in operation ID order. Pending and uncertain orders remain in place. If there
 is no slot, creation fails before `newOrder`. Resolve outstanding operations
 before retrying. Keep operation IDs and back up the archive with the account.
 Exact-ID lookups, including ARI predecessor references, still work. No records
 are automatically deleted, so monitor disk use. These rules apply to both
 generic profiles. The Linux filesystem must support atomic no-replace rename.
+
 `acme order remote-list --config CONFIG` follows the RFC 8555 account
 orders pages by signed POST-as-GET and prints `reportedOrderURLs`.
 The same command accepts `--mtc` for the separate MTC account profile.
-The CA may omit orders from this list; absence does not prove that a
+The CA may omit orders from this list. Absence does not prove that a
 `newOrder` request failed. After an uncertain creation, an operator can
-inspect a reported order and use `acme resume --adopt --order-url URL` for
-the exact local operation ID. Selection does not claim that the CLI has
-identified the lost request automatically.
+inspect a reported order and use `acme resume --config CONFIG --operation-id ID
+--adopt --order-url URL` with the exact local operation ID.
+The CLI does not automatically identify the lost request.
+
+For `acme issue|renew|rekey`, the first `finalize` POST reserves attempt 1
+in the protected order state before transmission. `acme resume
+--confirm-finalize-retry` reserves at most two more attempts, only after a
+fresh read of the same order still shows `ready`. Without a trustworthy attempt
+count, no retry is available. The CLI
+refuses a new `finalize` attempt when that `ready` order has expired. It
+continues to read `processing` or `valid` orders without another POST and
+never creates a replacement order just because the budget is exhausted.
+
+### Generic challenges
 
 For a pending order, `acme order show --operation-id ID --config CONFIG`
 returns its authorization and challenge URLs. Select one challenge by its
@@ -273,191 +504,83 @@ exact returned URL. `acme challenge prepare --config CONFIG
 `PATH/.well-known/acme-challenge` directory. The webroot and both nested
 directories must be owned by the CLI user and must not be symlinks. Their
 permission bits are not checked. A principal with write access to any of these
-directories can replace the proof after local inspection; use a protected
-webroot when that principal is not trusted. The proof file is public; the
+directories can replace the proof after local inspection. Use a protected
+webroot when that principal is not trusted. The proof file is public. The
 durable challenge state stays in the owner-only ACME state directory.
+
 The CLI writes a new proof privately, then sets its file mode to 0644
 before reporting publication, independently of the process umask. An existing
-exact proof keeps its original mode; the CLI does not verify that the HTTP
+exact proof keeps its original mode. The CLI does not verify that the HTTP
 server can read it. If the HTTP server runs as another user, it must also have
-search access to every webroot
-directory; the CLI cannot grant that access automatically.
+search access to every webroot directory. The CLI cannot grant that access automatically.
+
 For a challenge bound to a local order, `publish` and `activate` reread that
 exact order and require it to remain pending, unexpired and linked to the
 authorization. Inspection and cleanup remain possible after the order changes
-state; neither sends another validation request.
+state. Neither sends another validation request.
+
 For DNS-01, omit `--webroot`, use `--type dns-01`, and publish the exact
-`dnsName`/`dnsTXTValue` returned by `prepare`; preserve any other TXT records
+`dnsName`/`dnsTXTValue` returned by `prepare`. Preserve any other TXT records
 at the same name. `acme challenge activate --config CONFIG --challenge-id ID
 --confirm-dns-published` sends the signed challenge request only after the
 operator confirms publication. HTTP-01 activation uses the same command
 without that confirmation flag. `show` reads the exact authorization and
-records a terminal result; `cleanup` removes only the HTTP file recorded by
+records a terminal result. `cleanup` removes only the HTTP file recorded by
 this operation after a terminal authorization status, or requires
 `--confirm-dns-removed` for DNS-01 after that status. A terminal result already
 recorded as `cleanup-needed` can be cleaned while the CA is offline. `list`
-locates durable challenge IDs after an interrupted command;
+locates durable challenge IDs after an interrupted command.
 `publish --challenge-id ID`
 resumes a prepared proof. If an interrupted HTTP publication left an exact
 owner-controlled file but no recorded inode, `publish --adopt-existing`
-requires an explicit choice before the CLI adopts it; a mismatched file is
+requires an explicit choice before the CLI adopts it. A mismatched file is
 refused. All these commands require `--config CONFIG`.
+
 An uncertain activation is never repeated automatically. An explicit
 `--confirm-retry` permits at most two further attempts against the same
-challenge; DNS-01 also requires `--confirm-dns-published` on each attempt.
+challenge. DNS-01 also requires `--confirm-dns-published` on each attempt.
 Cleanup of a published proof or uncertain activation requires the CA to report
 a terminal authorization status. If the CA or account is unavailable before
 that result is recorded, the proof remains published for operator
 investigation. If the account has been deactivated before a terminal result
 was recorded, the CLI cannot authenticate that read and does not remove the
-proof automatically; the operator must investigate and retire the exact proof
+proof automatically. The operator must investigate and retire the exact proof
 outside this command.
 
-The [`mtc revoke` command](REVOCATION.md) uses the same RFC 8555 revocation
-flow with the MTC configuration and separate MTC account state.
+`authorization preauthorize|deactivate` records an intent before sending a
+signed request. A well-formed ACME 4xx refusal releases that intent and reports
+failure, except `userActionRequired`. A transport error, 408/429, 5xx or
+malformed response keeps the intent for inspection. No authorization mutation
+is repeated automatically after an uncertain outcome.
 
-Prepare a dedicated owner-only `0700` state directory and a separate `0600`
-configuration based on
-[generic-acme-account.example.json](packaging/generic-acme-account.example.json).
-The example values are placeholders. Do not use the MTC state directory.
-The generic account store, the MTC state root and its `account` subdirectory
-have distinct permanent `.state-kind` markers. An incomplete marker after a
-crash fails closed and needs operator inspection; neither profile changes the
-directory type automatically.
-`directoryURL` must be HTTPS. Additional resource origins are empty by
-default and must be listed explicitly in
-`allowedOrigins`. `rootCAFile` controls only the ACME HTTPS connection;
-omitting it uses system TLS roots. For conventional certificates,
-`certificateRootCAFile` independently selects an owner-only PEM file of
-trusted issuing roots. If absent, certificate-chain verification uses system
-roots. An explicit file is exclusive: an unreadable or invalid file fails
-closed, and its certificates are not supplemented by system roots. A private
-CA may require both fields, possibly pointing to different root files.
-The `--mtc` profile rejects `certificateRootCAFile` and uses its authenticated
-out-of-band MTC trust policy for certificate verification.
-Optional `clientCertificateFile` and `clientKeyFile` must be supplied together
-as owner-only absolute paths for a CA listener that requires mTLS. The CLI
-ignores ambient HTTPS proxy variables. The positive `timeout` cannot exceed
-ten minutes.
+`authorization deactivate` also reads the exact authorization after the
+mutation response. If that read fails or does not confirm `deactivated`, the
+intent remains. `authorization show` can reconcile it without a second POST.
 
-For initial registration, read the CA's advertised terms, then set
-`termsOfServiceURL` to that exact URL. If the CA advertises no terms, leave the
-field empty. The CLI never invents consent during account updates. When EAB is
-required, set `eabKeyID` and `eabMACKeyFile` together. The latter is an
-owner-only file containing the **raw** 32–1024 byte MAC key, without a
-newline or base64 text. No key or EAB secret is accepted on the command line.
-`contacts` is the desired array of RFC contact URIs; set it explicitly to
-`[]` to clear contacts with `update`.
+## Optional local MTC installer
 
-```text
-mtc-acme-cli acme account register --config=/etc/mtc-acme-cli/generic.json
-mtc-acme-cli acme account recover --config=/etc/mtc-acme-cli/generic.json
-mtc-acme-cli acme account show --config=/etc/mtc-acme-cli/generic.json
-mtc-acme-cli acme account update --config=/etc/mtc-acme-cli/generic.json
-mtc-acme-cli acme account deactivate --config=/etc/mtc-acme-cli/generic.json
-mtc-acme-cli acme account key-change --config=/etc/mtc-acme-cli/generic.json
-```
+The `mtc` commands obtain a certificate for one DNS name, verify CA and
+mirror evidence, and install it through the authenticated Unix socket of
+[mtc-https](https://github.com/BorealCryptosystems/mtc-https). The subscriber
+hosts HTTP-01. This flow uses an ES256 ACME account key and an ML-DSA-87
+TLS subject key and CSR. Keys are unencrypted in the owner-only state.
+Protect the dedicated UID, its files and backups.
 
-The ES256 account key and an intent record are synchronized before the first
-`newAccount` mutation. A failed or malformed creation response leaves
-`creation-uncertain`; run `recover` to look up that **same key** with
-`onlyReturnExisting`. An absent account or failed lookup does not trigger
-another creation. An uncertain update remains blocked until `recover` confirms
-the requested contacts. A confirmed `deactivated` or `revoked` account is
-stored as inactive and cannot be mutated. An uncertain deactivation requires
-operator investigation if `onlyReturnExisting` still reports a valid account;
-the CLI does not repeat either mutation automatically. `show` for a locally
-inactive account is marked `localOnly`, since the key might no longer
-authenticate to the CA. `userActionRequired` displays only the validated HTTPS
-terms and action URLs for a human to visit; it never sends a false terms
-agreement.
-`key-change` creates and syncs a second ES256 account key before sending the
-RFC 8555 nested JWS. The previous key remains in the owner-only state until
-the command or `recover` confirms that the new key authenticates to the same
-account and the previous key is rejected. If the response or either lookup is
-uncertain, the phase remains `rotation-uncertain`; run `acme account recover`
-to probe both keys without repeating the key-change request. If only the
-previous key is accepted, the phase becomes `rotation-retryable`: a new
-explicit `key-change` command retries the **same** persisted candidate key.
-An endpoint rejected before any POST leaves the previous key active. A typed
-server refusal on the first attempt, followed by confirmation that only the
-previous key works, also restores `active`. A response that might have reached
-the server retains the candidate; a later failure before a retry POST cannot
-discard that earlier uncertainty.
-If both or neither key is accepted, the state stays blocked for operator
-investigation. Back up both protected key slots and the record together;
-restoring only one file can make
-recovery impossible. The local `mtc account` workflow has no key-change
-command; `acme account key-change --mtc` uses the separate MTC client store.
-Outputs contain account metadata and local phase, never private keys or EAB
-material. Preserve the owner-only state directory and key in protected backups.
-Account network requests inherit SIGINT/SIGTERM cancellation and a context
-deadline from the configured timeout. An interruption after a mutation was
-prepared leaves the local phase uncertain; inspect that state before retrying.
-The account path still requires independent review and a real CA trial before
-deployment.
-
-This Linux/amd64 CLI obtains a Merkle Tree Certificate for a subscriber's
-DNS name from Bigfoot CA, verifies public CA/mirror evidence, and installs
-it in the separate MTC web server through an authenticated local Unix socket.
-The subscriber hosts their own RFC 8555 HTTP-01 challenge.
-`mtc-demo.borealcryptosystems.com` is the intended public CA and project
-site, not the subscriber's challenge host. No public CA/mirror or browser
-interoperability PASS is claimed yet.
-
-The ACME account has an ES256 key. The TLS subject key and CSR use ML-DSA-87,
-which Bigfoot `mtctls` accepts. Bigfoot's separate SLH-DSA X.509 ACME path
-is unrelated to this MTC server identity. Keys are unencrypted in owner-only
-state; protect the dedicated UID, files and backups. The MTC account is
-registered explicitly through the same RFC 8555 client used by the generic
-account commands. No account is created by `mtc issue`, `renew` or `rekey`.
-Review the CA's advertised terms and set `termsOfServiceURL` to that exact
-HTTPS URL before registration; supply EAB only through protected configuration.
-`contacts` are the account contact URIs sent on registration. An empty
-`contacts` list on `mtc account update` clears the account contacts. The
-`contacts` field must be present for update; omitting it is refused rather
-than interpreted as a request to erase contacts. The
-`acmeTimeout` applies to the whole account command as well as each ACME
-request; if it expires after a signed mutation, inspect the durable account
-phase and use `mtc account recover` rather than registering again.
-
-```text
-mtc-acme-cli mtc account register --config=/etc/mtc-acme-cli/config.json
-mtc-acme-cli mtc account recover --config=/etc/mtc-acme-cli/config.json
-mtc-acme-cli mtc account show --config=/etc/mtc-acme-cli/config.json
-mtc-acme-cli mtc account update --config=/etc/mtc-acme-cli/config.json
-mtc-acme-cli mtc account deactivate --config=/etc/mtc-acme-cli/config.json
-```
-
-The `account` subdirectory of the owner-only MTC state directory stores the
-account key and durable RFC account phase. Its marker differs from the
-independent `acme` profile. A legacy unreleased `account-key` in the MTC root
-is refused; create a fresh MTC state directory instead of silently importing
-it. MTC has no client mTLS configuration. Issuance requires the exact active
-account URL, directory and key digest from this protected store, then confirms
-the same account with `onlyReturnExisting` before an order mutation. A missing,
-uncertain or inactive account blocks issuance.
-`mtc account show` reports a locally deactivated or revoked account as
-`localOnly`, without claiming a fresh CA response. This state cannot be
-re-registered in place; a new account requires a new owner-only MTC state
-directory and explicit registration. A legacy root `account-key` causes an
-explicit error directing the operator to a fresh directory.
-
-## Configuration and trust bootstrap
+### Configuration and trust bootstrap
 
 Copy [config.example.json](packaging/config.example.json) to an owner-only
-`0600` file such as `/etc/mtc-acme-cli/config.json`. Replace placeholders,
-choose the provisioner and subscriber DNS name, and review every explicit
-resource bound and duration. Example bounds are not measured capacity or an
-SLA. The CA TLS root PEM must be owner-only for the CLI UID. Its state
-directory and the two trust state parents must be owner-only `0700` and
-preserve high-water marks in independent backup domains.
+`0600` file such as `/etc/mtc-acme-cli/config.json`. Set `directoryURL`
+to the advertised ACME directory and `domain` to the subscriber's DNS name.
+Review all resource limits and durations. The proof limits and
+`proofLifetime` are required even with the lifecycle extension disabled.
+The CA TLS root PEM must be owner-only for the CLI UID. Use `0700` for
+the state directory and both trust database parents. Preserve high-water
+marks in an independent backup domain.
 
-The CLI and web server bootstrap separate trust state files from the same
-independently authenticated generic CA policy. The policy has `DNSName:""`;
-each program separately verifies the subscriber leaf hostname. Obtain the
-policy JSON, monotonic version and SHA-256 digest through an authenticated
-channel separate from the policy's download URL. Store it owner-only, then:
+Bootstrap the CLI and the server separately. Use the same independently
+authenticated [PublicTrustPolicyV2](#obtaining-an-mtc-trust-policy) with
+an empty `DNSName`. Each program checks the subscriber hostname. Supply
+the authenticated policy version and digest to the CLI.
 
 ```text
 mtc-acme-cli mtc bootstrap-trust --config=/etc/mtc-acme-cli/config.json \
@@ -465,8 +588,8 @@ mtc-acme-cli mtc bootstrap-trust --config=/etc/mtc-acme-cli/config.json \
   --policy-version=VERSION --policy-digest=LOWERCASE-SHA256
 ```
 
-Bootstrap rejects mismatched digest, identity, version, format and expiry;
-it does not download initial trust. The landmark number and expiry come from
+Bootstrap rejects mismatched digest, identity, version, format and expiry.
+It does not download initial trust. The landmark number and expiry come from
 the CA `/landmarks` list over pinned HTTPS. They are not checkpoint fields.
 
 ### Update local subscriber trust
@@ -492,16 +615,62 @@ The command updates only the CLI. Coordinate the web server's independent
 trust configuration before a new installation. The command neither changes
 the server's trust nor replaces its active TLS generation.
 
-## Issue and automatic relative upgrade
+### Local installer account
 
-Start the web server HTTP-01 listener and local socket. Enable the
-[watcher systemd unit](packaging/systemd/mtc-acme-cli-watch.service) as part
-of installation, before issuance, so a delayed landmark needs no later
-manual action. Both programs must use the same Unix UID; socket and parent
-directory must be owner-only.
+Register explicitly before issuance. The client uses the same RFC 8555
+implementation as the generic account commands but stores this account
+separately. No account is created by `mtc issue`, `renew` or `rekey`.
+Review the CA's advertised terms and set `termsOfServiceURL` to that exact
+HTTPS URL before registration. Supply EAB only through protected configuration.
+`contacts` are the account contact URIs sent on registration. An empty
+`contacts` list on `mtc account update` clears the account contacts. The
+`contacts` field must be present for update. Omitting it is refused rather
+than interpreted as a request to erase contacts. The
+`acmeTimeout` applies to the whole account command as well as each ACME
+request. If it expires after a signed mutation, inspect the durable account
+phase and use `mtc account recover` rather than registering again.
+
+Select the operation you need. These examples are independent.
 
 ```text
-systemctl enable --now mtc-web-server.service mtc-acme-cli-watch.service
+mtc-acme-cli mtc account register --config=/etc/mtc-acme-cli/config.json
+mtc-acme-cli mtc account recover --config=/etc/mtc-acme-cli/config.json
+mtc-acme-cli mtc account show --config=/etc/mtc-acme-cli/config.json
+mtc-acme-cli mtc account update --config=/etc/mtc-acme-cli/config.json
+mtc-acme-cli mtc account deactivate --config=/etc/mtc-acme-cli/config.json
+```
+
+The `account` subdirectory of the owner-only MTC state directory stores the
+account key and durable RFC account phase. Its marker differs from the
+independent `acme` profile. The local installer has no client mTLS configuration.
+Issuance requires the exact active account URL, directory and key digest
+from this protected store, then confirms
+the same account with `onlyReturnExisting` before an order mutation. A missing,
+uncertain or inactive account blocks issuance.
+
+`mtc account show` reports a locally deactivated or revoked account as
+`localOnly`, without claiming a fresh CA response. This state cannot be
+re-registered in place. A new account requires a new owner-only MTC state
+directory and explicit registration.
+
+### Issue and automatic relative upgrade
+
+Start the server's HTTP-01 listener and local control socket. Run both
+programs under the same Unix UID and keep the socket and its parent
+directory owner-only. For automatic synchronization, an administrator can
+install the optional [watcher unit](packaging/systemd/mtc-acme-cli-watch.service).
+It assumes the `mtc` user and group, the example paths and a separately
+installed `mtc-web-server.service`. Review these settings before enabling it.
+
+```sh
+sudo install -m 0644 packaging/systemd/mtc-acme-cli-watch.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now mtc-acme-cli-watch.service
+```
+
+As the dedicated CLI user, run the issuance command.
+
+```sh
 mtc-acme-cli mtc issue --config=/etc/mtc-acme-cli/config.json
 ```
 
@@ -511,18 +680,34 @@ installation intent before sending the key and standalone representation.
 The server independently verifies and activates the standalone generation.
 A repeated `issue` resumes a pending order and reuses the same operation ID
 after an uncertain IPC response. Once complete, a fresh `issue` starts a new
-ACME issuance. Use `mtc renew --config=...` to reuse the current subject key or
+ACME issuance.
+
+The local `mtc issue` and `mtc resume` read each authorization and activate
+HTTP-01 through the local web server control socket. Before an activation
+request, they persist an intent bound to the exact order, account,
+authorization, challenge and token. A lost response or interrupted poll leaves
+that intent and the published proof in place. If a subsequent authorization
+read is still pending, the CLI refuses another automatic activation. An
+operator must investigate. A valid authorization clears the intent. DNS-01
+and multiple DNS names are unsupported by this local installation flow.
+If the order has already advanced to `ready` or `valid`, the CLI reads the
+recorded authorization before finalization or installation and clears the
+intent only after it confirms `valid`.
+
+Use `mtc renew --config=...` to reuse the current subject key or
 `mtc rekey --config=...` to create a new subject key. The optional
 `mtcLifecycle: "bigfoot-v1"` configuration selects Bigfoot's experimental
 old-key proof for renew/rekey only when the ACME directory advertises that
 operation. Without this setting, renew/rekey use ordinary RFC 8555
-finalization. The extension is not a general MTC protocol requirement.
+finalization. An explicit request for the extension fails if the CA
+does not advertise the operation. The example leaves it disabled.
+
 When the ACME directory advertises renewal information, they also send the
 previous verified certificate's ARI identifier as `replaces` and check it on
 every order response. Use `mtc renewal-info --config=...` to inspect the CA's
 suggested renewal window, bounded `retryAfter` interval and optional validated
 HTTPS `explanationURL` without creating an order. Explicit renew and rekey
-remain operator actions; they send and verify `replaces` but do not query ARI.
+remain operator actions. They send and verify `replaces` but do not query ARI.
 A pending local renewal or rekey can resume after its predecessor expires
 if the recorded start falls inside the predecessor's validity period. Current
 trust, revocation, key and issuance checks still apply. This exception never
@@ -554,6 +739,8 @@ Local verification failures stop the operation. A due renewal repeats the
 normal checks and installation. Only a pending renewal resumes automatically.
 An uncertain finalize still requires explicit confirmation.
 
+### Local order recovery
+
 If a `newOrder` request has an uncertain outcome, including an
 `alreadyReplaced` response or a lost response before the pending receipt is
 durable, the creation intent remains on disk. Subsequent `issue`, `renew` or
@@ -562,114 +749,107 @@ order but before clearing the intent is reconciled only when both records
 match. When a validated `Location` is available, the CLI stores its exact URL
 even if the order body cannot be accepted. `mtc order --config=...` displays
 the local phase, known order and account URLs, and the previous certificate's
-expiry. This is local evidence, not a claim about the current CA status. The
+expiry. Check the live CA status separately. The
 ordinary error message omits the order URL because its query can carry an
-opaque token; restrict access to the explicit `mtc order` output.
-The CLI does not yet offer a safe command to select and attach an
-existing order after a lost response; an operator must investigate the
-account and protected state before recovery. Do not remove the intent merely
+opaque token. Restrict access to the explicit `mtc order` output.
+Local installation has no order adoption command. Investigate the account
+and protected state before recovery. Do not remove the intent merely
 to retry. A renewal can remain blocked until the previous certificate expires.
 Keep the account dedicated to the subscriber.
+
 Before `finalize`, the CLI persists an intent bound to the order URL, account,
 finalize URL and exact CSR DER. If finalization has an uncertain result, normal
 `issue`, `renew` and `rekey` do not repeat the POST. A later read that shows the
-order valid clears the marker; if it still shows ready, an operator can authorize
+order valid clears the marker. If it still shows ready, an operator can authorize
 one retry of that same request using
 `mtc-acme-cli mtc resume --confirm-finalize --config=...`. Confirm only after
 inspecting the local `mtc order` result and checking the order and CA state.
 The confirmation is accepted only for the recorded account, order URL,
-finalize URL and CSR; it does not override a mismatched marker. Without server
-idempotence, repeating finalize
-can have a remote effect; unattended renewal may miss the previous certificate's
-expiry while the result is uncertain.
+finalize URL and CSR. It does not override a mismatched marker. Without server
+idempotence, repeating finalize can have a remote effect. Unattended renewal
+may miss the previous certificate's expiry while the result is uncertain.
+
 The first finalize POST reserves attempt 1 before sending its JWS. At most
 three attempts are reserved for the same account, order and CSR across CLI
-restarts; attempts 2 and 3 require the explicit confirmation and a fresh
+restarts. Attempts 2 and 3 require the explicit confirmation and a fresh
 `ready` order read. Once the budget is exhausted, the CLI only reads the
-order and can still recover a certificate already issued. An older marker
+order and can still recover a certificate already issued. A marker
 without a trustworthy attempt count has no retry budget. A crash after
 reservation can consume an attempt that was never transmitted.
+
 If the standalone certificate URL returns HTTP 202, the CLI stores the
 earliest allowed retry time with that order and certificate URL, then exits
 with a pending diagnostic. A resumed command does not fetch the certificate
 before the stored time, including after restart. Without `Retry-After`, it
-uses the configured polling interval; an invalid or unsaveable wait refuses
-the fetch. A terminal invalid ACME order remains blocked in local state until
-a reviewed recovery procedure is available.
+uses the configured polling interval. An invalid or unsaveable wait refuses
+the fetch. A terminal invalid ACME order remains blocked in local state
+for operator investigation.
+
 `maxRetryAfter` is a required operator policy for automatic retries. The
-example's `24h` is illustrative, not a measured service limit. A longer server
-delay is never shortened: the exact earliest retry time remains in protected
+example's `24h` is illustrative. A longer server
+delay is never shortened. The exact earliest retry time remains in protected
 state, automatic attempts stop, and `mtc order --config=...` reports the date
-and `requiresOperatorAction`. Resume manually at or after that date; an earlier
+and `requiresOperatorAction`. Resume manually at or after that date. An earlier
 attempt does not fetch the representation. This applies to standalone and
 relative representations.
-They refuse missing old key, invalid previous certificate or an unadvertised
-CA capability. Their real CA/mirror behavior and interoperability with other
-MTC implementations remain unqualified.
 
-Resource URLs are taken from ACME responses rather than reconstructed from
-Bigfoot path names. The CLI checks HTTPS and configured approved origins before
-using a resource URL, preserves valid query and percent encoding, and resolves
-relative order, authorization and challenge references against the response
-URL. Literal and percent-encoded backslashes are refused because intermediaries
-may treat them as path separators. The MTC workflow still implements one DNS
-identifier and HTTP-01 through its configured local web server socket.
-`allowedOrigins` applies to account, order, authorization, challenge and
-certificate URLs in
-the MTC profile. Unlisted origins are refused, including optional alternates.
-Certificate properties are optional: when absent, the
-CLI still requires its pinned trust policy, authenticated distribution proof,
-exact certificate chain, subscriber name and key. Those limits prevent
-an interop claim for an independent MTC CA.
+The client resolves resource links against the response URL, preserves valid
+query strings and percent encoding, and checks every origin before use.
+Literal and percent-encoded backslashes are refused. Missing optional
+certificate properties do not relax the pinned policy, authenticated
+distribution, chain, subscriber name or key checks.
+
+### Relative synchronization
 
 The watcher performs `sync-relative` in short lock sessions. It follows the
 same-order `acme-optional-alternate` links, honors pending HTTP 202 and
-`Retry-After` (seconds or HTTP date), verifies the relative proof and active landmark, then attaches
-it atomically to the running server. A new full TLS handshake selects that
+`Retry-After` (seconds or HTTP date), verifies the relative proof and
+active landmark, then attaches it atomically to the running server. A new full TLS handshake selects that
 form when the client announces the matching Trust Anchor ID. No reissuance
 or server restart is required. A missing alternate URL leaves standalone
-usable but prevents the relative demonstration. If the CA advertises several
+active. If the CA advertises several
 alternatives, the CLI checks each under the pinned policy and accepts a
 relative representation only when exactly one verifies. Several verified
 alternatives are ambiguous and leave standalone active. Up to 16 advertised
 alternatives are checked sequentially, so each synchronization attempt can
 repeat CA and mirror distribution reads within the configured operation timeout.
+
 On 202 without `Retry-After`, the configured retry interval applies. A long
-server delay is kept in owner-only state across restarts; the CLI never
+server delay is kept in owner-only state across restarts. The CLI never
 contacts the alternate before its stored earliest retry time. `sync-relative`
 reports `status: pending` while standalone remains active and `status:
 attached` only after a relative representation is installed. The watcher
 does not emit a relative success event for a pending response. If the retry
 time cannot be saved, the watcher stops and requires operator action.
-The watcher also stops when a server delay exceeds `maxRetryAfter`; it does
+The watcher also stops when a server delay exceeds `maxRetryAfter`. It does
 not convert that condition into a successful relative attachment.
+
 Temporary HTTP 408, 429 and 5xx representation reads use the same durable
 wait. A permanent 4xx read requires operator action when no alternative remains
 viable. Transport loss,
 redirection or an interrupted response is an uncertain read and stops the
 watcher without choosing a relative certificate. For an order read, the
 pending order remains stored and no automatic retry follows a temporary or
-uncertain response; resume explicitly after inspecting status and delay.
-It stops and requires operator action when the local account is absent or
+uncertain response. Resume explicitly after inspecting status and delay.
+
+The watcher stops and requires operator action when the local account is absent or
 uncertain, or when the CA explicitly reports that the account no longer
 exists or requires human action. A transient ACME account lookup failure is
-reported and retried under the configured interval; it is never treated as
+reported and retried under the configured interval. It is never treated as
 proof that the account was deactivated.
 After an account-related stop, run `mtc account recover` to inspect the
-protected account state and any validated human-action links; the watcher
+protected account state and any validated human-action links. The watcher
 does not log a remote problem detail or those links.
 The watcher exits successfully after an operator-required stop, so the
 supplied systemd unit with `Restart=on-failure` stays inactive. Resolve the
 account or configuration issue, then restart the unit explicitly.
-The MTC state format is version 2; older, unreleased state is refused rather
-than silently imported.
+
 The owner-only creation, pending order and installed receipt records retain
-the approved origin list used when they were created. A record without that
-list remains limited to the directory origin. A changed origin policy during
-a pending order requires operator inspection; the CLI never uses an origin
+the approved origin list used when they were created. A changed origin policy during
+a pending order requires operator inspection. The CLI never uses an origin
 from stored state unless the current configuration also approves it.
 
-For a single diagnostic attempt:
+Use the following commands for individual diagnostics.
 
 ```text
 mtc-acme-cli mtc sync-relative --config=/etc/mtc-acme-cli/config.json
@@ -685,12 +865,12 @@ not fall back to private mTLS distribution.
 
 `export-trust` emits only diagnostic CA/landmark/group IDs, version, digest
 and landmark expiry after a fresh CA/mirror check. The landmark number and
-expiry are from the CA listing over pinned HTTPS, not checkpoint cosignatures.
-This JSON is **not** a browser trust update: it lacks the authenticated
-subtree proof. Boreal Chromium PQ must obtain and validate that proof through
-its own C2SP synchronization interface before announcing the corresponding
-Trust Anchor ID. Automatic browser synchronization is a separate component
-dependency and has not been exercised here.
+expiry are from the CA listing over pinned HTTPS.
+
+This output lacks the authenticated subtree proof.
+[Boreal Chromium](https://github.com/BorealCryptosystems/boreal-chromium)
+must obtain and validate that proof independently before announcing the
+corresponding Trust Anchor ID.
 
 ## Optional LDP retrieval for MTC
 
@@ -701,18 +881,45 @@ destination CIDRs, optional DER TLS roots, resource limits and checkpoint
 freshness. The client checks the certificate and locally reconstructs its
 MTC source subtree before fetching, then verifies the CA-specific cosigner
 quorum and every consistency proof. Network failure refuses the relative
-representation; it does not invalidate an independently verified standalone
+representation. It does not invalidate an independently verified standalone
 certificate. The client never follows redirects or an environment proxy.
 
 The wire marker `LDPA0001` denotes a proposed amendment to LDP -00 with an
 individual timestamp per cosignature and the C2SP MTC-TLOG landmark-list
 profile. The LDP extension OID is experimental and must be configured on
-both issuer and client. This is not a claim of compatibility with unmodified
+both issuer and client. Do not assume compatibility with unmodified
 LDP -00 servers. Standard ACME operation outside `-mtc` does not use LDP.
 
-## Verification limits
+## Backup and restore
 
-Test cases cover local parsing, state, socket and command boundaries. Real CA/mirror issuance and TLS
-interoperability are not yet qualified. Renewal/rekey commands have local
-boundary tests but no real CA trial. Exact TLS `Certificate` message size
-and the browser trust-sync integration remain open work.
+1. Stop scheduled writers, including the renewal timer, its running service
+   and the relative watcher if installed. Wait for CLI operations to finish.
+   Record the configuration, account, active generation and pending operation
+   IDs privately. Protect URLs and metadata as well as keys.
+2. Take a consistent, access-controlled, encrypted and authenticated snapshot
+   of the entire state directory, including hidden markers, both account key
+   slots if present, intents, active and archived orders (`completed-orders/`),
+   challenge records, receipts and schedules. Include the full X.509
+   `installDirectory` with its generations, manifests and `current.json`.
+   Preserve configuration files, CSRs, credential files and trust inputs.
+   Back up external keys through their own key manager. Follow the server's
+   separate recovery procedure for its installed generations and trust.
+3. Back up the policy database and preserve the latest authenticated
+   high-water anchor independently. Protect the latter against rollback with
+   the rest of the snapshot. A complete rollback of both stores can hide a
+   newer policy. Record the latest authenticated version and digest separately.
+4. For recovery, keep all writers stopped. Verify snapshot integrity and
+   freshness before restoring a consistent set into private directories.
+   Restore ownership and modes, and check that directory URLs, account
+   bindings, keys, manifests and configured origins match. Never overwrite
+   a newer anchor, remove an intent, edit a marker or bootstrap over existing
+   trust to bypass a refusal. If freshness is unknown, stop and obtain
+   authoritative evidence before using the restored state.
+5. Reconcile any interrupted trust update with the same authenticated inputs.
+   Inspect account state with the matching `account show` or `account recover`
+   command. Check pending orders and challenge publications before resuming.
+   Use [generic order recovery](#order-recovery) or
+   [local order recovery](#local-order-recovery) as appropriate. Compare
+   the local receipt with server status for a socket installation. Re-enable
+   automation only after resolving discrepancies. A filesystem restore
+   cannot undo a CA operation or recover an absent private key.

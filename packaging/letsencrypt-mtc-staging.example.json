@@ -1,0 +1,10 @@
+{
+  "directoryURL": "https://acme-staging-v02.api.letsencrypt.org/directory",
+  "allowedOrigins": [],
+  "stateDirectory": "/var/lib/mtc-acme-staging",
+  "timeout": "30s",
+  "termsOfServiceURL": "",
+  "contacts": [],
+  "mtcIssuanceOnly": true,
+  "mtcMaxBundleBytes": 1048576
+}
