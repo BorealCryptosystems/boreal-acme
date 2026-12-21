@@ -14,7 +14,7 @@ import (
 	"encoding/pem"
 	"errors"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/crypto/jose"
+	"github.com/BorealCryptosystems/boreal-acme/internal/jose"
 )
 
 var ErrAccount = errors.New("invalid ACME account key")

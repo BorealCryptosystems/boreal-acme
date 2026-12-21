@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package mtcverify authenticates ACME MTC representations using an
-// independently pinned policy. The Bigfoot profile supports its CA/mirror
-// distribution; the generic profile uses authenticated policy landmarks.
+// independently pinned policy. The C2SP profile checks CA and mirror
+// data. Generic policies select standalone, pinned landmark or LDP verification.
 package mtcverify
 
 import (
@@ -17,11 +17,11 @@ import (
 	"errors"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/certificate"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/transport"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/truststate"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/dnsidentity"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/certificate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/transport"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/truststate"
 )
 
 var ErrVerify = errors.New("MTC certificate is not trusted for the subscriber")

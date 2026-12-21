@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/acme"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
+	"github.com/BorealCryptosystems/boreal-acme/internal/acme"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 )
 
 func TestRenewalReplacementFollowsDirectoryAnnouncement(t *testing.T) {
@@ -89,7 +89,7 @@ func TestNewOrderRequiresIntentAndNeverRecoversAutomatically(t *testing.T) {
 	}
 	create := func([]byte) (*acme.Order, error) {
 		creates++
-		return nil, acme.NewError(acme.ErrorAlreadyReplacedType, "replacement conflict")
+		return nil, &acme.Error{Type: "urn:ietf:params:acme:error:alreadyReplaced", Detail: "replacement conflict"}
 	}
 	if _, err := flow.submitOrder([]byte(`{"identifiers":[]}`), create); !errors.Is(err, ErrOrder) || creates != 0 {
 		t.Fatalf("newOrder ran without durable intent: %v, %d", err, creates)

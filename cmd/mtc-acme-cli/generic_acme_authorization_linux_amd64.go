@@ -12,8 +12,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/acme"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
+	"github.com/BorealCryptosystems/boreal-acme/internal/acme"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/acmeflow"
 	"github.com/BorealCryptosystems/boreal-acme/internal/dnsidentity"
 	"github.com/BorealCryptosystems/boreal-acme/internal/genericstate"
@@ -151,12 +151,12 @@ func runProfileACMEAuthorization(ctx context.Context, args []string,
 	}
 	client, err := ca.NewGenericACMEClientWithContext(requestContext,
 		ca.GenericACMEClientConfig{
-			DirectoryURL:      config.DirectoryURL,
-			AccountKey:        key,
-			AllowedOrigins:    config.AllowedOrigins,
-			RootCAs:           roots,
-			ClientCertificate: identity,
-			Timeout:           timeout,
+			DirectoryURL:              config.DirectoryURL,
+			AccountKey:                key,
+			AllowedOrigins:            config.AllowedOrigins,
+			RootCAs:                   roots,
+			ClientCertificate:         identity,
+			Timeout:                   timeout,
 			AllowMissingAccountOrders: config.MTCIssuanceOnly,
 		})
 	if err != nil {

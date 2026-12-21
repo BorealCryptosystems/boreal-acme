@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/acme"
-	"github.com/BorealCryptosystems/bigfoot-ca/crypto/jose"
+	"github.com/BorealCryptosystems/boreal-acme/internal/acme"
 	"github.com/BorealCryptosystems/boreal-acme/internal/dnsidentity"
+	"github.com/BorealCryptosystems/boreal-acme/internal/jose"
 )
 
 var ErrGenericCertificate = errors.New("generic ACME certificate does not match the order or trust policy")
@@ -119,33 +119,16 @@ func VerifyGenericCertificateAt(leaf *x509.Certificate,
 	identifiers []acme.Identifier, roots *x509.CertPool,
 	verificationTime time.Time,
 ) error {
-	if leaf == nil || csr == nil || leaf.IsCA ||
-		verificationTime.IsZero() ||
-		acme.ValidateIssuedOrderIdentifiers(&acme.Order{
-			Identifiers: identifiers,
-		}, leaf, csr) != nil ||
-		!bytes.Equal(leaf.RawSubjectPublicKeyInfo, csr.RawSubjectPublicKeyInfo) ||
-		len(leaf.DNSNames) != len(identifiers) ||
-		len(leaf.IPAddresses) != 0 || len(leaf.EmailAddresses) != 0 ||
-		len(leaf.URIs) != 0 {
+	names, err := dnsidentity.CSRNames(csr)
+	if err != nil || verificationTime.IsZero() || !dnsidentity.LeafMatchesNames(leaf, names) ||
+		!bytes.Equal(leaf.RawSubjectPublicKeyInfo, csr.RawSubjectPublicKeyInfo) {
 		return ErrGenericCertificate
 	}
-	want := make(map[string]bool, len(identifiers))
-	for _, identifier := range identifiers {
-		name, valid := dnsidentity.CanonicalResponseName(identifier.Value)
-		if identifier.Type != acme.DNS || !valid || want[name] {
-			return ErrGenericCertificate
-		}
-		want[name] = true
+	expected := make([]acme.Identifier, len(names))
+	for i, name := range names {
+		expected[i] = acme.Identifier{Type: acme.DNS, Value: name}
 	}
-	for _, name := range leaf.DNSNames {
-		canonical, valid := dnsidentity.CanonicalResponseName(name)
-		if !valid || !want[canonical] {
-			return ErrGenericCertificate
-		}
-		delete(want, canonical)
-	}
-	if len(want) != 0 {
+	if MatchGenericOrderIdentifiers(&acme.Order{Identifiers: identifiers}, expected) != nil {
 		return ErrGenericCertificate
 	}
 	if roots == nil {

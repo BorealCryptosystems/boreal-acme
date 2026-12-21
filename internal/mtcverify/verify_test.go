@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/certificate"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/transport"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/certificate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/transport"
 )
 
 func TestPolicyExpiryUsesExactInstant(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/certificate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/certificate"
 )
 
 func TestTrustExportChecksDerivedIDsAndExpiry(t *testing.T) {

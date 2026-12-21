@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/acme"
+	"github.com/BorealCryptosystems/boreal-acme/internal/acme"
 	"github.com/BorealCryptosystems/boreal-acme/internal/acmeflow"
 )
 

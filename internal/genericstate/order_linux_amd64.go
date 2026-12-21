@@ -18,7 +18,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/acme"
+	"github.com/BorealCryptosystems/boreal-acme/internal/acme"
 )
 
 const maxGenericOrderStateBytes = 2 << 20
@@ -253,14 +253,8 @@ func validOrderState(state OrderState) bool {
 		len(state.Identity.CSRDER) == 0 || len(state.Identity.CSRDER) > 1<<20 ||
 		len(state.Identity.Identifiers) == 0 ||
 		len(state.Identity.Identifiers) > 100 || len(state.Identity.Replaces) > 2048 ||
-		len(state.Identity.CertProfile) > 64 {
+		state.Identity.CertProfile != "" && !acme.ValidCertificateProfile(state.Identity.CertProfile) {
 		return false
-	}
-	for _, character := range state.Identity.CertProfile {
-		if character < 'a' || character > 'z' &&
-			(character < '0' || character > '9') && character != '-' {
-			return false
-		}
 	}
 	if (state.Identity.InstallDirectory == "") !=
 		(state.Identity.SubjectKeyDigest == "") {

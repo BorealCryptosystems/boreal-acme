@@ -9,7 +9,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/genericstate"
 )
 

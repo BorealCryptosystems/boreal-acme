@@ -26,10 +26,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
-	"github.com/BorealCryptosystems/bigfoot-ca/crypto/jose"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/acmeflow"
 	"github.com/BorealCryptosystems/boreal-acme/internal/genericstate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/jose"
 )
 
 var errGenericRevocation = errors.New("ACME revocation is unavailable or remains uncertain; inspect the durable intent")

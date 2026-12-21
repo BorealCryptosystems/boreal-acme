@@ -12,10 +12,10 @@ import (
 	"encoding/pem"
 	"errors"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/certificate"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/acmeflow"
 	"github.com/BorealCryptosystems/boreal-acme/internal/dnsidentity"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/certificate"
 )
 
 // fetchUnverifiedStandalone inspects syntax and CSR binding only. Its output

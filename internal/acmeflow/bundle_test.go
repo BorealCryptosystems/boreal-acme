@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 )
 
 func TestBundleFetchRefusesUnboundedOrForeignRequest(t *testing.T) {

@@ -14,8 +14,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/acme"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
+	"github.com/BorealCryptosystems/boreal-acme/internal/acme"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/acmeflow"
 	"github.com/BorealCryptosystems/boreal-acme/internal/genericstate"
 )

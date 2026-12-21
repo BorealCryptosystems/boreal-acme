@@ -12,13 +12,13 @@ import (
 	"errors"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/acme"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/certificate"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/transport"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/truststate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/acme"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/acmeflow"
 	"github.com/BorealCryptosystems/boreal-acme/internal/dnsidentity"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/certificate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/transport"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/truststate"
 	"github.com/BorealCryptosystems/boreal-acme/internal/mtcverify"
 )
 

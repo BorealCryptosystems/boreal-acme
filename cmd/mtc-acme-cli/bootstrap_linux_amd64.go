@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/transport"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/truststate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/transport"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/truststate"
 )
 
 // bootstrapTrust binds the first generic CA policy to an identity, version

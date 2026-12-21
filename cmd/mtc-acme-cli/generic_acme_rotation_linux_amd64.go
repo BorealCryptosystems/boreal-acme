@@ -12,12 +12,12 @@ import (
 	"errors"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/acme"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
-	"github.com/BorealCryptosystems/bigfoot-ca/crypto/jose"
 	"github.com/BorealCryptosystems/boreal-acme/internal/account"
+	"github.com/BorealCryptosystems/boreal-acme/internal/acme"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/acmeflow"
 	"github.com/BorealCryptosystems/boreal-acme/internal/genericstate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/jose"
 )
 
 func changeGenericAccountKey(ctx context.Context, client *ca.ACMEClient,
@@ -281,6 +281,7 @@ func probeGenericAccountKey(ctx context.Context, key *jose.JSONWebKey,
 		DirectoryURL: config.DirectoryURL, AccountKey: key,
 		AllowedOrigins: config.AllowedOrigins, RootCAs: roots,
 		ClientCertificate: identity, Timeout: timeout,
+		AllowMissingAccountOrders: config.MTCIssuanceOnly,
 	})
 	if err != nil {
 		return nil, false, err

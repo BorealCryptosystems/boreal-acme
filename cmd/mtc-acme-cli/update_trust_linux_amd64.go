@@ -15,10 +15,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/transport"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/truststate"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/dnsidentity"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/transport"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/truststate"
 	"github.com/BorealCryptosystems/boreal-acme/internal/mtcverify"
 	"github.com/BorealCryptosystems/boreal-acme/internal/state"
 	"github.com/BorealCryptosystems/boreal-acme/internal/subject"
@@ -95,7 +95,7 @@ func (w *workflow) applyLocalPolicy(ctx context.Context, payload []byte, digest 
 	if readErr == nil && (version < current.Version || version == current.Version && current.Digest != digest) {
 		return truststate.ErrRollback
 	}
-	// A replay after a split anchor/config write must go through Bigfoot's
+	// A replay after a split anchor/config write must go through the trust store's
 	// authenticated update. Never bootstrap or restore an older trust store.
 	var floor truststate.CRLHighWater
 	if found && readErr == nil && version > current.Version {

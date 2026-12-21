@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	acmeAPI "github.com/BorealCryptosystems/bigfoot-ca/certificates/acme/api"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
+	acmeAPI "github.com/BorealCryptosystems/boreal-acme/internal/acme/api"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/state"
 )
 

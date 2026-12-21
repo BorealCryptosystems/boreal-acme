@@ -13,12 +13,12 @@ import (
 	"io"
 	"os"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
-	mtccert "github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/certificate"
-	"github.com/BorealCryptosystems/bigfoot-ca/crypto/jose"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/acmeflow"
 	"github.com/BorealCryptosystems/boreal-acme/internal/dnsidentity"
 	"github.com/BorealCryptosystems/boreal-acme/internal/genericstate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/jose"
+	mtccert "github.com/BorealCryptosystems/boreal-acme/internal/mtc/certificate"
 	"github.com/BorealCryptosystems/boreal-acme/internal/state"
 )
 

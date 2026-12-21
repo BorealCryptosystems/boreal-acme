@@ -6,7 +6,7 @@ package mtcverify
 import (
 	"testing"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/certificate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/certificate"
 )
 
 func TestCurrentRevocationFreshRequiresExplicitPolicy(t *testing.T) {

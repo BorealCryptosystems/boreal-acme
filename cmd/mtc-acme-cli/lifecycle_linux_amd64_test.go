@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/certificate"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/transport"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/truststate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/certificate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/transport"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/truststate"
 	"github.com/BorealCryptosystems/boreal-acme/internal/mtcverify"
 	"github.com/BorealCryptosystems/boreal-acme/internal/state"
 	"github.com/BorealCryptosystems/boreal-acme/internal/subject"

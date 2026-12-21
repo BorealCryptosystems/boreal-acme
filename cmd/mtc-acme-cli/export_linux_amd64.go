@@ -11,13 +11,13 @@ import (
 	"encoding/hex"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/certificate"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/certificate"
 	"github.com/BorealCryptosystems/boreal-acme/internal/subject"
 )
 
 // trustExport is diagnostic metadata for comparing the CLI's accepted view
-// with the separately developed Boreal Chromium PQ trust state. It contains
+// with the separately developed Boreal Chromium trust state. It contains
 // no authenticated subtree proof and must never bootstrap browser trust.
 type trustExport struct {
 	FormatVersion   int       `json:"formatVersion"`

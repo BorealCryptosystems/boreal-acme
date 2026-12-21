@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/acme"
+	"github.com/BorealCryptosystems/boreal-acme/internal/acme"
 	"github.com/BorealCryptosystems/boreal-acme/internal/acmeflow"
 	"github.com/BorealCryptosystems/boreal-acme/internal/dnsidentity"
 	"github.com/BorealCryptosystems/boreal-acme/internal/genericstate"

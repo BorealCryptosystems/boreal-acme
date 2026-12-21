@@ -7,6 +7,7 @@ package main
 
 import (
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -20,12 +21,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/certificate"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/cosign"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/transport"
-	"github.com/BorealCryptosystems/bigfoot-ca/crypto/mldsa"
-	"github.com/BorealCryptosystems/bigfoot-ca/crypto/mtc/merkle"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/certificate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/cosign"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/merkle"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/transport"
 )
 
 func requireSuccess(t *testing.T, err error) {
@@ -128,14 +128,10 @@ func (d *distribution) publish(t *testing.T, number int64, until time.Time, revo
 
 func (d *distribution) issue(t *testing.T, csr *x509.CertificateRequest, until time.Time) ca.MTCBundle {
 	t.Helper()
-	spki := csr.RawSubjectPublicKeyInfo
 	const index = 0
-	limits := d.policy.Limits
-	entry, tbs, err := certificate.BuildEntry(&x509.Certificate{
-		NotBefore: d.now.Add(-30 * time.Minute), NotAfter: until,
-		DNSNames: []string{"example.test"}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		KeyUsage: x509.KeyUsageDigitalSignature,
-	}, spki, d.policy.CAID, 1, index, limits)
+	algorithm := pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 6, 67}}
+	tbs := d.fixtureTBS(t, csr.RawSubjectPublicKeyInfo, until, algorithm)
+	entry, err := certificate.EntryFromTBS(tbs, nil)
 	requireSuccess(t, err)
 	origin, err := certificate.LogOrigin(d.policy.CAID, 1)
 	requireSuccess(t, err)
@@ -143,13 +139,28 @@ func (d *distribution) issue(t *testing.T, csr *x509.CertificateRequest, until t
 	for i, id := range [][]byte{d.policy.CAID, d.policy.MirrorID} {
 		name, err := certificate.Name(id)
 		requireSuccess(t, err)
-		signer, err := cosign.NewSigner(name, []*mldsa.PrivateKey{d.ca, d.mirror}[i])
+		message, err := cosign.Message(name, origin, 0, index, index+1, merkle.LeafHash(entry))
 		requireSuccess(t, err)
-		sig, err := signer.Sign(origin, 0, index, index+1, merkle.LeafHash(entry))
+		key := []*mldsa.PrivateKey{d.ca, d.mirror}[i]
+		signature, err := key.Sign(rand.Reader, message, &mldsa.Options{})
 		requireSuccess(t, err)
-		proof.Signatures = append(proof.Signatures, merkle.Cosignature{ID: id, Signature: sig.Bytes})
+		requireSuccess(t, mldsa.Verify(key.PublicKey(), message, signature, &mldsa.Options{}))
+		proof.Signatures = append(proof.Signatures, merkle.Cosignature{
+			ID:        id,
+			Signature: signature,
+		})
 	}
-	der, err := certificate.Assemble(tbs, proof, limits)
+	wire, err := merkle.MarshalProof(proof)
+	requireSuccess(t, err)
+	der, err := asn1.Marshal(struct {
+		TBS       asn1.RawValue
+		Algorithm pkix.AlgorithmIdentifier
+		Signature asn1.BitString
+	}{
+		TBS:       asn1.RawValue{FullBytes: tbs},
+		Algorithm: algorithm,
+		Signature: asn1.BitString{Bytes: wire, BitLength: 8 * len(wire)},
+	})
 	requireSuccess(t, err)
 	bundle, err := transport.CertificatePropertiesPEM(d.policy.CAID, nil)
 	requireSuccess(t, err)
@@ -157,4 +168,51 @@ func (d *distribution) issue(t *testing.T, csr *x509.CertificateRequest, until t
 		bundle = append(bundle, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert})...)
 	}
 	return ca.MTCBundle{PEM: bundle, AnchorID: d.policy.CAID}
+}
+
+// fixtureTBS encodes only the single DNS leaf used by the signed CRL fixture.
+// Its serial is log 1, entry 0. No issuance machinery is needed in the CLI.
+func (d *distribution) fixtureTBS(t *testing.T, spki []byte, until time.Time,
+	algorithm pkix.AlgorithmIdentifier,
+) []byte {
+	t.Helper()
+	encode := func(value any) []byte {
+		t.Helper()
+		der, err := asn1.Marshal(value)
+		requireSuccess(t, err)
+		return der
+	}
+	usage := encode(asn1.BitString{Bytes: []byte{0x80}, BitLength: 1})
+	serverAuth := encode([]asn1.ObjectIdentifier{{1, 3, 6, 1, 5, 5, 7, 3, 1}})
+	names := encode([]asn1.RawValue{{
+		Class: asn1.ClassContextSpecific,
+		Tag:   2,
+		Bytes: []byte("example.test"),
+	}})
+	type validity struct {
+		NotBefore time.Time
+		NotAfter  time.Time
+	}
+	return encode(struct {
+		Version    int `asn1:"explicit,tag:0"`
+		Serial     *big.Int
+		Algorithm  pkix.AlgorithmIdentifier
+		Issuer     asn1.RawValue
+		Validity   validity
+		Subject    pkix.RDNSequence
+		SPKI       asn1.RawValue
+		Extensions []pkix.Extension `asn1:"explicit,tag:3"`
+	}{
+		Version:   2,
+		Serial:    big.NewInt(1 << 48),
+		Algorithm: algorithm,
+		Issuer:    asn1.RawValue{FullBytes: d.issuer.RawSubject},
+		Validity:  validity{NotBefore: d.now.Add(-30 * time.Minute), NotAfter: until},
+		SPKI:      asn1.RawValue{FullBytes: spki},
+		Extensions: []pkix.Extension{
+			{Id: asn1.ObjectIdentifier{2, 5, 29, 15}, Critical: true, Value: usage},
+			{Id: asn1.ObjectIdentifier{2, 5, 29, 37}, Value: serverAuth},
+			{Id: asn1.ObjectIdentifier{2, 5, 29, 17}, Critical: true, Value: names},
+		},
+	})
 }

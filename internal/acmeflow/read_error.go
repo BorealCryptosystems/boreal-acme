@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 )
 
 // ErrReadUncertain means a signed POST-as-GET may have been attempted but no usable

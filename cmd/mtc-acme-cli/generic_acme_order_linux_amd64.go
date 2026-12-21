@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/acme"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
-	"github.com/BorealCryptosystems/bigfoot-ca/crypto/jose"
+	"github.com/BorealCryptosystems/boreal-acme/internal/acme"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/acmeflow"
 	"github.com/BorealCryptosystems/boreal-acme/internal/genericstate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/jose"
 )
 
 var errGenericOrder = errors.New("ACME order operation failed or remains uncertain")
@@ -95,12 +95,12 @@ func openGenericACMESession(ctx context.Context, config genericACMEConfig,
 	}
 	client, err := ca.NewGenericACMEClientWithContext(ctx,
 		ca.GenericACMEClientConfig{
-			DirectoryURL:      config.DirectoryURL,
-			AccountKey:        key,
-			AllowedOrigins:    config.AllowedOrigins,
-			RootCAs:           roots,
-			ClientCertificate: identity,
-			Timeout:           timeout,
+			DirectoryURL:              config.DirectoryURL,
+			AccountKey:                key,
+			AllowedOrigins:            config.AllowedOrigins,
+			RootCAs:                   roots,
+			ClientCertificate:         identity,
+			Timeout:                   timeout,
 			AllowMissingAccountOrders: config.MTCIssuanceOnly,
 		})
 	if err != nil {
@@ -282,7 +282,7 @@ func runProfileACMEOrder(ctx context.Context, args []string, output io.Writer,
 	if err != nil {
 		return err
 	}
-	if parsed.certProfile != "" && !mtc {
+	if parsed.certProfile != "" && (!mtc || !acme.ValidCertificateProfile(parsed.certProfile)) {
 		return errGenericACMEConfig
 	}
 	config, timeout, err := loadACMEProfileConfig(parsed.config, mtc)

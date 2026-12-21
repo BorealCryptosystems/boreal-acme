@@ -58,7 +58,9 @@ func TestGenericHTTPChallengeAcceptsSharedPathAndPreservesProofMode(t *testing.T
 	if err := removeGenericHTTPChallenge(identity, publication); err == nil {
 		t.Fatal("modified proof removed")
 	}
-	if err := os.Remove(proofPath); err != nil {
+	// Keep the previous inode allocated so the filesystem cannot recycle
+	// its number before we exercise the replacement check.
+	if err := os.Rename(proofPath, proofPath+".previous"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(proofPath, []byte(identity.Proof), 0666); err != nil {

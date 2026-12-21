@@ -11,11 +11,11 @@ import (
 	"encoding/pem"
 	"time"
 
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/ca"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/certificate"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/ldp"
-	"github.com/BorealCryptosystems/bigfoot-ca/certificates/mtc/transport"
+	ca "github.com/BorealCryptosystems/boreal-acme/internal/acmeclient"
 	"github.com/BorealCryptosystems/boreal-acme/internal/dnsidentity"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/certificate"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/ldp"
+	"github.com/BorealCryptosystems/boreal-acme/internal/mtc/transport"
 )
 
 func (v Verifier) verifyGenericRelative(ctx context.Context, prior Issuance,

@@ -3,7 +3,7 @@
 
 package main
 
-import acmeAPI "github.com/BorealCryptosystems/bigfoot-ca/certificates/acme/api"
+import acmeAPI "github.com/BorealCryptosystems/boreal-acme/internal/acme/api"
 
 func supportsBigfootMTCLifecycle(capability *acmeAPI.MTCLifecycleCapability,
 	operation string,
