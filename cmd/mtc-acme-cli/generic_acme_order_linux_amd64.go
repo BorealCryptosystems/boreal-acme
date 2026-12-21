@@ -27,6 +27,7 @@ type genericOrderArgs struct {
 	command              string
 	operation            string
 	config               string
+	certProfile          string
 	operationID          string
 	previousOperationID  string
 	orderURL             string
@@ -152,7 +153,8 @@ func parseGenericOrderArgs(args []string) (genericOrderArgs, error) {
 				return genericOrderArgs{}, errGenericACMEConfig
 			}
 		case "--config", "--operation-id", "--previous-operation-id",
-			"--order-url", "--csr", "--subject-key", "--domain":
+			"--order-url", "--csr", "--subject-key", "--domain",
+			"--cert-profile":
 			if inline {
 				if inlineValue == "" {
 					return genericOrderArgs{}, errGenericACMEConfig
@@ -170,6 +172,7 @@ func parseGenericOrderArgs(args []string) (genericOrderArgs, error) {
 	flags := flag.NewFlagSet("ACME order", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&result.config, "config", "", "owner-only ACME configuration")
+	flags.StringVar(&result.certProfile, "cert-profile", "", "advertised ACME certificate profile")
 	flags.StringVar(&result.operationID, "operation-id", "", "durable local order ID")
 	flags.StringVar(&result.previousOperationID, "previous-operation-id", "",
 		"verified predecessor operation ID")
@@ -200,14 +203,14 @@ func parseGenericOrderArgs(args []string) (genericOrderArgs, error) {
 			return genericOrderArgs{}, errGenericACMEConfig
 		}
 	case "renew", "rekey":
-		if !validClassicSubjectOptions(result) || result.previousOperationID == "" ||
+		if result.certProfile != "" || !validClassicSubjectOptions(result) || result.previousOperationID == "" ||
 			(result.command == "renew" && result.generateP256) ||
 			result.operationID != "" || result.orderURL != "" ||
 			result.adopt || result.confirmFinalizeRetry {
 			return genericOrderArgs{}, errGenericACMEConfig
 		}
 	case "renewal-info":
-		if result.csrPath != "" || result.subjectKeyPath != "" ||
+		if result.certProfile != "" || result.csrPath != "" || result.subjectKeyPath != "" ||
 			result.generateP256 || len(result.domains) != 0 ||
 			result.previousOperationID == "" ||
 			result.operationID != "" || result.orderURL != "" ||
@@ -215,7 +218,7 @@ func parseGenericOrderArgs(args []string) (genericOrderArgs, error) {
 			return genericOrderArgs{}, errGenericACMEConfig
 		}
 	case "resume":
-		if result.operationID == "" || result.csrPath != "" ||
+		if result.certProfile != "" || result.operationID == "" || result.csrPath != "" ||
 			result.subjectKeyPath != "" || result.generateP256 ||
 			len(result.domains) != 0 ||
 			result.previousOperationID != "" ||
@@ -224,7 +227,7 @@ func parseGenericOrderArgs(args []string) (genericOrderArgs, error) {
 			return genericOrderArgs{}, errGenericACMEConfig
 		}
 	case "order":
-		if result.csrPath != "" || result.subjectKeyPath != "" ||
+		if result.certProfile != "" || result.csrPath != "" || result.subjectKeyPath != "" ||
 			result.generateP256 || len(result.domains) != 0 ||
 			result.orderURL != "" ||
 			result.previousOperationID != "" ||
@@ -275,6 +278,9 @@ func runProfileACMEOrder(ctx context.Context, args []string, output io.Writer,
 	parsed, err := parseGenericOrderArgs(args)
 	if err != nil {
 		return err
+	}
+	if parsed.certProfile != "" && !mtc {
+		return errGenericACMEConfig
 	}
 	config, timeout, err := loadACMEProfileConfig(parsed.config, mtc)
 	if err != nil {
@@ -445,7 +451,8 @@ func validateGenericOrderSnapshot(state genericstate.OrderState,
 	order *acme.Order,
 ) error {
 	if order == nil || order.ID != orderStateURL(state) ||
-		order.Replaces != state.Identity.Replaces {
+		order.Replaces != state.Identity.Replaces ||
+		state.Identity.CertProfile != "" && order.Profile != state.Identity.CertProfile {
 		return errGenericOrder
 	}
 	if state.Ready != nil && order.Status == acme.StatusPending ||

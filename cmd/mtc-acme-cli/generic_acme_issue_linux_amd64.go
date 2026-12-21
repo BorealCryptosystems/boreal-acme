@@ -56,6 +56,7 @@ func createGenericOrder(ctx context.Context, session *genericACMESession,
 		AccountURL:  session.record.AccountURL,
 		CSRDER:      bytes.Clone(csr.Raw),
 		Identifiers: names,
+		CertProfile: args.certProfile,
 	}
 	if args.command == "renew" || args.command == "rekey" {
 		identity, err = prepareGenericRenewal(ctx, session, args.command,
@@ -77,8 +78,8 @@ func createGenericOrder(ctx context.Context, session *genericACMESession,
 	if err := session.store.CreateOrderState(state); err != nil {
 		return errGenericOrder
 	}
-	order, err := session.client.NewGenericOrderContext(ctx, identifiers,
-		state.Identity.Replaces)
+	order, err := session.client.NewGenericOrderWithProfileContext(ctx, identifiers,
+		state.Identity.Replaces, state.Identity.CertProfile)
 	if err != nil {
 		var uncertain *ca.ACMEOrderCreationUncertainError
 		var problem *ca.GenericACMEProblemError
@@ -117,6 +118,7 @@ func createGenericOrder(ctx context.Context, session *genericACMESession,
 		return errGenericOrderPending
 	}
 	if acmeflow.MatchGenericOrderIdentifiers(order, identifiers) != nil ||
+		state.Identity.CertProfile != "" && order.Profile != state.Identity.CertProfile ||
 		order.Replaces != state.Identity.Replaces || order.ID == "" {
 		return errGenericOrderPending
 	}

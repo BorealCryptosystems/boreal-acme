@@ -32,6 +32,12 @@ separate MTC client account/order/challenge store and an authenticated public
 trust policy before an operation starts. The generic MTC client accepts a
 caller-signed multi-SAN CSR, offers HTTP-01 webroot and manual DNS-01, and
 returns a verified standalone MTC representation without installing it.
+For a CA that advertises an ACME certificate profile, add
+`--cert-profile=NAME` to `acme issue --mtc`. The client sends that exact name
+as `profile` in the signed `newOrder` request and refuses an unadvertised or
+mismatched response. The selected profile is recorded with the order for
+subsequent `resume` calls. Omission preserves the CA's default profile;
+there is no fallback after an explicitly requested profile is refused.
 After a valid order, `mtc-acme-cli acme order relative --mtc --config CONFIG
 --operation-id ID` reads an optional landmark-relative representation of that
 same order. It returns the verified standalone alongside the relative when

@@ -31,6 +31,7 @@ type OrderIdentity struct {
 	AccountURL          string   `json:"accountURL"`
 	CSRDER              []byte   `json:"csrDER"`
 	Identifiers         []string `json:"identifiers"`
+	CertProfile         string   `json:"certProfile,omitempty"`
 	Replaces            string   `json:"replaces,omitempty"`
 	PreviousOperationID string   `json:"previousOperationID,omitempty"`
 	PreviousCertDigest  string   `json:"previousCertDigest,omitempty"`
@@ -251,8 +252,15 @@ func validOrderState(state OrderState) bool {
 		!validExactStateURL(state.Identity.AccountURL, true) ||
 		len(state.Identity.CSRDER) == 0 || len(state.Identity.CSRDER) > 1<<20 ||
 		len(state.Identity.Identifiers) == 0 ||
-		len(state.Identity.Identifiers) > 100 || len(state.Identity.Replaces) > 2048 {
+		len(state.Identity.Identifiers) > 100 || len(state.Identity.Replaces) > 2048 ||
+		len(state.Identity.CertProfile) > 64 {
 		return false
+	}
+	for _, character := range state.Identity.CertProfile {
+		if character < 'a' || character > 'z' &&
+			(character < '0' || character > '9') && character != '-' {
+			return false
+		}
 	}
 	if (state.Identity.InstallDirectory == "") !=
 		(state.Identity.SubjectKeyDigest == "") {
