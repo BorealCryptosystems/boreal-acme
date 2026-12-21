@@ -101,6 +101,7 @@ func openGenericACMESession(ctx context.Context, config genericACMEConfig,
 			RootCAs:           roots,
 			ClientCertificate: identity,
 			Timeout:           timeout,
+			AllowMissingAccountOrders: config.MTCIssuanceOnly,
 		})
 	if err != nil {
 		return nil, errGenericOrder
@@ -263,6 +264,8 @@ type genericOrderOutput struct {
 	CertificateChain    string                    `json:"certificateChainPEM,omitempty"`
 	CurrentPointer      string                    `json:"currentPointer,omitempty"`
 	MTCStandalonePEM    string                    `json:"mtcStandalonePEM,omitempty"`
+	MTCUnverifiedPEM    string                    `json:"mtcUnverifiedPEM,omitempty"`
+	VerificationStatus  string                    `json:"verificationStatus,omitempty"`
 }
 
 func runGenericACMEOrder(ctx context.Context, args []string, output io.Writer) error {
@@ -285,6 +288,21 @@ func runProfileACMEOrder(ctx context.Context, args []string, output io.Writer,
 	config, timeout, err := loadACMEProfileConfig(parsed.config, mtc)
 	if err != nil {
 		return err
+	}
+	if config.MTCIssuanceOnly {
+		switch parsed.command {
+		case "issue":
+			if parsed.certProfile == "" {
+				return errGenericACMEConfig
+			}
+		case "resume":
+		case "order":
+			if parsed.operation == "relative" {
+				return errGenericACMEConfig
+			}
+		default:
+			return errGenericACMEConfig
+		}
 	}
 	if parsed.command == "order" && parsed.operation == "relative" &&
 		!config.mtcProfile {

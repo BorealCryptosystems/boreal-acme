@@ -47,6 +47,7 @@ type genericACMEConfig struct {
 	MTCMaxTileRequests    int      `json:"mtcMaxTileRequests,omitempty"`
 	MTCMaxEntryBytes      int64    `json:"mtcMaxEntryBytes,omitempty"`
 	MTCMaxBundleBytes     int64    `json:"mtcMaxBundleBytes,omitempty"`
+	MTCIssuanceOnly       bool     `json:"mtcIssuanceOnly,omitempty"`
 	MTCDistributionTime   string   `json:"mtcDistributionTimeout,omitempty"`
 	MTCMaxCheckpointAge   string   `json:"mtcMaxCheckpointAge,omitempty"`
 	MTCMaxFutureSkew      string   `json:"mtcMaxFutureSkew,omitempty"`
@@ -84,6 +85,20 @@ func loadACMEProfileConfig(path string, mtc bool) (genericACMEConfig,
 	if config.InstallDirectory != "" || config.RetainGenerations != 0 ||
 		config.certRootsPresent {
 		return genericACMEConfig{}, 0, errGenericACMEConfig
+	}
+	if config.MTCIssuanceOnly {
+		if config.MTCMaxBundleBytes <= 0 || config.MTCMaxBundleBytes > 1<<20 ||
+			config.MTCTrustConfig != "" || config.MTCTrustAnchor != "" ||
+			config.MTCTrustIdentity != "" || config.MTCTrustProfile != "" ||
+			config.MTCMaxPolicyBytes != 0 || config.MTCMaxCheckpointBytes != 0 ||
+			config.MTCMaxLandmarkBytes != 0 || config.MTCMaxActiveLandmarks != 0 ||
+			config.MTCMaxTileRequests != 0 || config.MTCMaxEntryBytes != 0 ||
+			config.MTCDistributionTime != "" || config.MTCMaxCheckpointAge != "" ||
+			config.MTCMaxFutureSkew != "" {
+			return genericACMEConfig{}, 0, errGenericACMEConfig
+		}
+		config.mtcProfile = true
+		return config, timeout, nil
 	}
 	if !config.mtcFieldsPresent || !filepath.IsAbs(config.MTCTrustConfig) ||
 		!filepath.IsAbs(config.MTCTrustAnchor) ||
@@ -262,7 +277,7 @@ func genericACMEConfigFields(data []byte) bool {
 			"mtcTrustConfig", "mtcTrustAnchor", "mtcTrustIdentity", "mtcTrustProfile",
 			"mtcMaxPolicyBytes", "mtcMaxCheckpointBytes", "mtcMaxLandmarkBytes",
 			"mtcMaxActiveLandmarks", "mtcMaxTileRequests", "mtcMaxEntryBytes",
-			"mtcMaxBundleBytes", "mtcDistributionTimeout",
+			"mtcMaxBundleBytes", "mtcIssuanceOnly", "mtcDistributionTimeout",
 			"mtcMaxCheckpointAge", "mtcMaxFutureSkew":
 		default:
 			return false

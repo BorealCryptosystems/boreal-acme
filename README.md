@@ -18,6 +18,9 @@ conventional ACME and experimental Merkle Tree Certificates (MTCs).
 Each workflow keeps separate state. The generic MTC client supports HTTP-01
 through a webroot and manual DNS-01. It can request certificates for multiple
 DNS names. The local installer uses HTTP-01 and a Unix socket.
+An explicitly configured issuance-only MTC test mode returns standalone bytes
+labelled unverified when independent MTC trust is unavailable; see
+[installation and configuration](INSTALL.md#choosing-a-client-profile).
 
 ## One issuance, two certificate representations
 

@@ -289,6 +289,16 @@ func continueGenericOrder(ctx context.Context, session *genericACMESession,
 		if err != nil || csr.CheckSignature() != nil || order.CertificateURL == "" {
 			return errGenericOrder
 		}
+		if session.config.MTCIssuanceOnly {
+			unverified, err := fetchUnverifiedStandalone(ctx, session,
+				order.CertificateURL, csr)
+			if err != nil {
+				return err
+			}
+			completed.MTCUnverifiedPEM = string(unverified)
+			completed.VerificationStatus = "unverified"
+			break
+		}
 		_, certificateChain, err := verifyProfileCertificate(ctx, session,
 			order.CertificateURL, csr, order.Identifiers, time.Time{})
 		if err != nil {

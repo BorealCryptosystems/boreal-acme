@@ -25,7 +25,7 @@ import (
 func validateMTCTrustReady(config genericACMEConfig,
 	identifiers []acme.Identifier,
 ) (result error) {
-	if !config.mtcProfile {
+	if !config.mtcProfile || config.MTCIssuanceOnly {
 		return nil
 	}
 	trust, err := truststate.Open(config.MTCTrustConfig,

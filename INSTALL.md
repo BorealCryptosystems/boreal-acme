@@ -45,6 +45,23 @@ available. `standalone-only` is a valid outcome when the CA offers no
 alternative; `pending` reports `retryAfterSeconds` for a later explicit retry.
 The command requires the authenticated landmark distribution configured for
 the MTC client and does not install either representation.
+
+For an emission test where independently authenticated MTC trust is not yet
+available, a separate owner-only configuration may set `mtcIssuanceOnly` to
+`true` and `mtcMaxBundleBytes` to a positive bound of at most 1048576, with
+no `mtcTrust*` or distribution fields. Use a separate `stateDirectory` from
+verified workflows. The `acme account register --mtc`, `acme issue --mtc
+--cert-profile=NAME --csr CSR`, and `acme resume --mtc --operation-id ID`
+commands can then exercise issuance. A valid order returns
+`mtcUnverifiedPEM` and `verificationStatus: "unverified"` after checking the
+standalone syntax and CSR identity. The output has **not** passed issuer,
+cosigner, chain, revocation, or trust policy verification and must not be
+installed or relied on as a credential. This mode does not support renewal,
+rekey, relative representation, or a verified `mtcStandalonePEM` result.
+Some test services omit the RFC 8555 `orders` account field. This mode alone
+allows that omission for account recovery and reads; a provided URL is still
+restricted to approved origins. `acme order remote-list` then fails because
+there is no server list, while locally recorded orders remain resumable.
 The default Bigfoot C2SP policy remains described in the
 [external CA profile](INTERFACE_CONTRACT.md#supported-external-mtc-ca-profile).
 For an explicitly configured third-party MTC policy, set

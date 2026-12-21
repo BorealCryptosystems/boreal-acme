@@ -157,6 +157,7 @@ func runProfileACMEAuthorization(ctx context.Context, args []string,
 			RootCAs:           roots,
 			ClientCertificate: identity,
 			Timeout:           timeout,
+			AllowMissingAccountOrders: config.MTCIssuanceOnly,
 		})
 	if err != nil {
 		return errGenericAuthorization
