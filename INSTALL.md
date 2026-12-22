@@ -27,7 +27,7 @@ Follow the verification commands in the release notes for your version.
 Confirm the signing fingerprint and its current authorization through an
 independent, trusted Boreal Cryptosystems channel.
 
-The shared Boreal package signing key for versions 0.1.0 and 0.1.1 carries
+The shared Boreal package signing key for version 0.1.2 carries
 the historical label `Bigfoot CA Package Signing`. This label identifies
 the key only. It does not specify which CA the client uses. The fingerprint is
 `710D 179E 7EE5 5DBC F58B 7683 4BD0 8977 50C2 59BC`.
@@ -47,12 +47,12 @@ the key only. It does not specify which CA the client uses. The fingerprint is
 For the portable archive, extract the verified file into an empty directory.
 Run the executable there or install it system-wide with administrator access.
 Avoid installing two copies in different directories on your PATH.
-The following example uses 0.1.1. Substitute your verified archive name
+The following example uses 0.1.2. Substitute your verified archive name
 and its corresponding directory for other versions.
 
 ```sh
-tar -xzf boreal-acme-0.1.1-linux-amd64.tar.gz
-cd boreal-acme-0.1.1-linux-amd64
+tar -xzf boreal-acme-0.1.2-linux-amd64.tar.gz
+cd boreal-acme-0.1.2-linux-amd64
 ./mtc-acme-cli --help
 sudo install -o root -g root -m 0755 -- mtc-acme-cli /usr/local/bin/mtc-acme-cli
 ```
@@ -238,20 +238,21 @@ does not authenticate it. Keep the exact bytes, including their canonical
 JSON encoding. Do not reformat the file or add a newline.
 
 The CLI imports policies. It does not discover trust from the ACME
-directory or generate a trust policy from an issued certificate. A publisher
-working in this source tree can use the following encoders and validators.
-They are internal Go packages, not a separate command-line utility.
+directory or generate a trust policy from an issued certificate. Policy
+publishers can use the encoders in `internal/mtc/transport` from the source
+tree matching their release. These functions are internal Go APIs.
 
-- [GenericTrustPolicyV1](https://github.com/BorealCryptosystems/boreal-acme/blob/e724c1f0701648c453f257f0472f079af522c397/internal/mtc/transport/generic_trust_policy.go)
+- `GenericTrustPolicyV1` in `generic_trust_policy.go`
   uses `EncodeGenericTrustPolicyV1` to validate and return canonical bytes
   and the trust identity. Set `mtcTrustProfile` to `generic-policy-v1`.
   Supply the CA and log identifiers, expiry, server-authentication purpose,
   CA key, required cosigners, quorum, trust material, revocation decision
   and explicit limits. An empty `DNSName` allows the client to check all
   CSR names. A nonempty name constrains the order to that single name.
-- [PublicTrustPolicyV2](https://github.com/BorealCryptosystems/boreal-acme/blob/e724c1f0701648c453f257f0472f079af522c397/internal/mtc/transport/public_trust_policy.go)
+- `PublicTrustPolicyV2` in `public_trust_policy.go`
   uses `EncodePublicTrustPolicyV2`. Derive its identity from the decoded
-  trust with [TrustStateIdentity](https://github.com/BorealCryptosystems/boreal-acme/blob/e724c1f0701648c453f257f0472f079af522c397/internal/mtc/certificate/trust_identity.go).
+  trust with `TrustStateIdentity` in
+  `internal/mtc/certificate/trust_identity.go`.
   This is the C2SP CA/mirror profile used when `mtcTrustProfile` is omitted
   in a verified MTC client configuration and by the local installer.
   It requires pinned CA and mirror prefixes, transport and issuer trust,

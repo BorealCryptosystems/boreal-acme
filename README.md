@@ -60,6 +60,13 @@ In [issuance-only mode](INSTALL.md#issuance-only-restrictions), omit
 advertised by the directory and match the order. This mode returns
 **unverified** standalone data. Never install it as a trusted credential.
 
+This mode decodes up to **64 cosignatures** per standalone proof by
+default. A proof with four cosignatures needs no special configuration.
+To change the limit, set `mtcMaxCosignatures` to
+an integer from 1 to 1,024. The DER-encoded leaf certificate, including
+its proof, must fit in 256 KiB. This limit does not change the quorum of a
+[verified MTC policy](INSTALL.md#generic-policy-choices).
+
 The [Let's Encrypt staging example](INSTALL.md#lets-encrypt-mtc-staging)
 requests `mtcshortlived` with an ML-DSA-44 subject key. It illustrates the
 workflow without claiming live interoperability.
