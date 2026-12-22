@@ -47,6 +47,7 @@ type genericACMEConfig struct {
 	MTCMaxTileRequests    int      `json:"mtcMaxTileRequests,omitempty"`
 	MTCMaxEntryBytes      int64    `json:"mtcMaxEntryBytes,omitempty"`
 	MTCMaxBundleBytes     int64    `json:"mtcMaxBundleBytes,omitempty"`
+	MTCMaxCosignatures    int      `json:"mtcMaxCosignatures,omitempty"`
 	MTCIssuanceOnly       bool     `json:"mtcIssuanceOnly,omitempty"`
 	MTCDistributionTime   string   `json:"mtcDistributionTimeout,omitempty"`
 	MTCMaxCheckpointAge   string   `json:"mtcMaxCheckpointAge,omitempty"`
@@ -57,6 +58,13 @@ type genericACMEConfig struct {
 }
 
 const genericPolicyMTCProfile = "generic-policy-v1"
+
+// Bound allocations for short entries independently of the DER byte limit.
+// The default leaves room for 64 ML-DSA-44 signatures in a 256 KiB leaf.
+const (
+	defaultIssuanceOnlyCosignatures = 64
+	maxIssuanceOnlyCosignatures     = 1024
+)
 
 func (config genericACMEConfig) genericMTCTrust() bool {
 	return config.MTCTrustProfile == genericPolicyMTCProfile
@@ -165,6 +173,14 @@ func loadGenericACMEConfig(path string) (genericACMEConfig, time.Duration, error
 		if strings.HasPrefix(name, "mtc") {
 			config.mtcFieldsPresent = true
 		}
+	}
+	if _, present := raw["mtcMaxCosignatures"]; present {
+		if !config.MTCIssuanceOnly || config.MTCMaxCosignatures < 1 ||
+			config.MTCMaxCosignatures > maxIssuanceOnlyCosignatures {
+			return genericACMEConfig{}, 0, errGenericACMEConfig
+		}
+	} else if config.MTCIssuanceOnly {
+		config.MTCMaxCosignatures = defaultIssuanceOnlyCosignatures
 	}
 	_, config.certRootsPresent = raw["certificateRootCAFile"]
 	if config.certRootsPresent && config.CertRootCAFile == "" {
@@ -277,8 +293,8 @@ func genericACMEConfigFields(data []byte) bool {
 			"mtcTrustConfig", "mtcTrustAnchor", "mtcTrustIdentity", "mtcTrustProfile",
 			"mtcMaxPolicyBytes", "mtcMaxCheckpointBytes", "mtcMaxLandmarkBytes",
 			"mtcMaxActiveLandmarks", "mtcMaxTileRequests", "mtcMaxEntryBytes",
-			"mtcMaxBundleBytes", "mtcIssuanceOnly", "mtcDistributionTimeout",
-			"mtcMaxCheckpointAge", "mtcMaxFutureSkew":
+			"mtcMaxBundleBytes", "mtcMaxCosignatures", "mtcIssuanceOnly",
+			"mtcDistributionTimeout", "mtcMaxCheckpointAge", "mtcMaxFutureSkew":
 		default:
 			return false
 		}

@@ -202,6 +202,14 @@ settings. The certificate profile is optional even if the directory omits
 and advertised. The client rejects an empty value and never falls back to
 the default after an explicit selection. An account without an `orders` URL
 can still be used, but remote listing requires one.
+
+Only issuance-only configurations accept `mtcMaxCosignatures` (integer
+1–1,024, default 64). It bounds the number of entries in the MTCProof
+`signatures` vector, including unknown IDs. Exceeding the limit rejects the
+whole proof. The proof shares the 256 KiB DER leaf budget. The bundle limit
+and checks for unique, correctly ordered IDs still apply. This count
+confers no trust and cannot override a verification policy or its quorum.
+
 The client checks the CSR signature, standalone leaf encoding, subject
 public key and requested DNS names. It returns `mtcUnverifiedPEM` with
 `verificationStatus` set to `unverified`. It does **not** authenticate

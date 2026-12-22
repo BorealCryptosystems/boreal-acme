@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- In MTC issuance-only mode, decode up to 64 cosignatures by default,
+  up from two. Set `mtcMaxCosignatures` to an integer from 1 to 1,024
+  to change this limit. Proofs may now use the available space in the
+  256 KiB leaf. Output remains unverified. Verified workflows retain
+  their existing trust policies and quorum requirements.
+
 ## 0.1.1
 
 ### Fixed

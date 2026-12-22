@@ -200,6 +200,19 @@ If the directory advertises no profiles or you want the CA default, omit
 order must match it. The client never retries with the default profile.
 An empty `--cert-profile=` is invalid.
 
+The optional `mtcMaxCosignatures` setting limits how many cosignatures
+the client decodes from a standalone proof. The default is **64**. Set an
+integer from 1 to 1,024 in the issuance-only JSON configuration, for example
+`"mtcMaxCosignatures": 128`. Count every entry, including the CA signature
+and any unrecognized or GREASE entries. A proof with four entries needs
+no special configuration.
+
+The client rejects an over-limit proof in full. The DER leaf, including
+its proof, must still fit in 256 KiB and the PEM response must fit within
+`mtcMaxBundleBytes`. Large signatures can exhaust the byte budget before
+the count limit. This setting is unavailable in verified workflows, where
+the authenticated trust policy controls proof limits and signer requirements.
+
 Successful standalone retrieval yields `mtcUnverifiedPEM` and
 `verificationStatus: "unverified"`.
 The client checks standalone syntax, the CSR signature, DNS names and subject

@@ -128,6 +128,13 @@ func (d *distribution) publish(t *testing.T, number int64, until time.Time, revo
 
 func (d *distribution) issue(t *testing.T, csr *x509.CertificateRequest, until time.Time) ca.MTCBundle {
 	t.Helper()
+	return d.issueWithCosigners(t, csr, until, 2)
+}
+
+func (d *distribution) issueWithCosigners(t *testing.T, csr *x509.CertificateRequest,
+	until time.Time, count int,
+) ca.MTCBundle {
+	t.Helper()
 	const index = 0
 	algorithm := pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 6, 67}}
 	tbs := d.fixtureTBS(t, csr.RawSubjectPublicKeyInfo, until, algorithm)
@@ -136,12 +143,24 @@ func (d *distribution) issue(t *testing.T, csr *x509.CertificateRequest, until t
 	origin, err := certificate.LogOrigin(d.policy.CAID, 1)
 	requireSuccess(t, err)
 	proof := merkle.Proof{Subtree: merkle.Interval{Start: index, End: index + 1}}
-	for i, id := range [][]byte{d.policy.CAID, d.policy.MirrorID} {
+	ids := [][]byte{d.policy.CAID, d.policy.MirrorID}
+	keys := []*mldsa.PrivateKey{d.ca, d.mirror}
+	// Each extra test signer uses a distinct single-byte OID arc.
+	if count < len(ids) || count > 127 {
+		t.Fatal("invalid test signer count")
+	}
+	for len(ids) < count {
+		key, err := mldsa.GenerateKey(mldsa.MLDSA44())
+		requireSuccess(t, err)
+		ids = append(ids, []byte{0x81, 0xfd, 0x59, byte(len(ids) + 1)})
+		keys = append(keys, key)
+	}
+	for i, id := range ids {
 		name, err := certificate.Name(id)
 		requireSuccess(t, err)
 		message, err := cosign.Message(name, origin, 0, index, index+1, merkle.LeafHash(entry))
 		requireSuccess(t, err)
-		key := []*mldsa.PrivateKey{d.ca, d.mirror}[i]
+		key := keys[i]
 		signature, err := key.Sign(rand.Reader, message, &mldsa.Options{})
 		requireSuccess(t, err)
 		requireSuccess(t, mldsa.Verify(key.PublicKey(), message, signature, &mldsa.Options{}))

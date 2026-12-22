@@ -41,17 +41,26 @@ func fetchUnverifiedStandalone(ctx context.Context, session *genericACMESession,
 	if bundle.Pending {
 		return nil, errGenericOrderPending
 	}
-	if err := inspectUnverifiedStandalone(bundle.PEM, csr); err != nil {
+	if err := inspectUnverifiedStandalone(bundle.PEM, csr,
+		session.config.MTCMaxCosignatures); err != nil {
 		return nil, errGenericOrder
 	}
 	return bundle.PEM, nil
 }
 
-func inspectUnverifiedStandalone(input []byte, csr *x509.CertificateRequest) error {
-	if len(input) == 0 || len(input) > 1<<20 || csr == nil ||
+func inspectUnverifiedStandalone(input []byte, csr *x509.CertificateRequest,
+	maxCosignatures int,
+) error {
+	if maxCosignatures < 1 || maxCosignatures > maxIssuanceOnlyCosignatures ||
+		len(input) == 0 || len(input) > 1<<20 || csr == nil ||
 		csr.CheckSignature() != nil {
 		return errGenericOrder
 	}
+	// The default proof budget assumes two signers. For syntax
+	// inspection, bound proof bytes by the leaf and count all wire entries.
+	limits := certificate.DefaultLimits()
+	limits.MaxCosignatures = maxCosignatures
+	limits.MaxProofBytes = limits.MaxCertificateBytes
 	var leaf *x509.Certificate
 	propertiesSeen := false
 	for len(bytes.TrimSpace(input)) != 0 {
@@ -70,11 +79,7 @@ func inspectUnverifiedStandalone(input []byte, csr *x509.CertificateRequest) err
 			if leaf != nil {
 				continue
 			}
-			if len(block.Bytes) > certificate.DefaultLimits().MaxCertificateBytes {
-				return errGenericOrder
-			}
-			representation, err := certificate.ParseRepresentation(block.Bytes,
-				certificate.DefaultLimits())
+			representation, err := certificate.ParseRepresentation(block.Bytes, limits)
 			if err != nil || representation != certificate.RepresentationStandalone {
 				return errGenericOrder
 			}
