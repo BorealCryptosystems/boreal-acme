@@ -291,11 +291,7 @@ func runProfileACMEOrder(ctx context.Context, args []string, output io.Writer,
 	}
 	if config.MTCIssuanceOnly {
 		switch parsed.command {
-		case "issue":
-			if parsed.certProfile == "" {
-				return errGenericACMEConfig
-			}
-		case "resume":
+		case "issue", "resume":
 		case "order":
 			if parsed.operation == "relative" {
 				return errGenericACMEConfig

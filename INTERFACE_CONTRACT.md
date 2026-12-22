@@ -196,8 +196,12 @@ the policy or override the verified identity.
 
 Set `mtcIssuanceOnly` to `true` in a separate generic MTC configuration,
 set `mtcMaxBundleBytes` to 1–1,048,576 and omit trust and distribution
-settings. An explicit certificate profile is required on issue. An account
-without an `orders` URL can still be used, but remote listing requires one.
+settings. The certificate profile is optional even if the directory omits
+`meta.profiles`. Without `--cert-profile`, the client omits `profile` from
+`newOrder` and leaves the choice to the CA. An explicit name must be valid
+and advertised. The client rejects an empty value and never falls back to
+the default after an explicit selection. An account without an `orders` URL
+can still be used, but remote listing requires one.
 The client checks the CSR signature, standalone leaf encoding, subject
 public key and requested DNS names. It returns `mtcUnverifiedPEM` with
 `verificationStatus` set to `unverified`. It does **not** authenticate

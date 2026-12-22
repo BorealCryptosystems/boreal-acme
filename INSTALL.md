@@ -184,8 +184,14 @@ mtc-acme-cli acme resume --mtc --config="$cfg" --operation-id="$ID"
 The staging example sets `mtcIssuanceOnly` to `true` and
 `mtcMaxBundleBytes` to 1048576 (allowed range 1–1048576 bytes). Omit all
 trust, distribution and installation settings, including
-`certificateRootCAFile`. This mode requires an explicit certificate profile
-on `issue`. Use it only when testing issuance without authenticated MTC trust.
+`certificateRootCAFile`. Use this mode only to test issuance without
+authenticated MTC trust.
+
+If the directory advertises no profiles or you want the CA default, omit
+`--cert-profile` from `acme issue --mtc`. The signed order then omits
+`profile`. If you specify a name, the directory must advertise it and the
+order must match it. The client never retries with the default profile.
+An empty `--cert-profile=` is invalid.
 
 Successful standalone retrieval yields `mtcUnverifiedPEM` and
 `verificationStatus: "unverified"`.

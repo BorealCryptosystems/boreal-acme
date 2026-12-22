@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 (unreleased)
+
+- Allow `acme issue --mtc` in issuance-only mode to use the CA default
+  when `--cert-profile` is omitted. An explicit profile must still be
+  advertised by the directory and match the order. Output remains unverified.
+
 ## 0.1.0
 
 ### First public Linux x86-64 release

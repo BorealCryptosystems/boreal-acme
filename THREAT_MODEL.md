@@ -1,4 +1,4 @@
-# Boreal ACME threat model — revision 10
+# Boreal ACME threat model — revision 11
 
 This model covers the Linux x86-64 client, its local Go packages, persistent
 state and the optional [mtc-https](https://github.com/BorealCryptosystems/mtc-https)
@@ -37,7 +37,7 @@ choose unsafe trust inputs. A valid TLS session cannot remove those risks.
 | --- | --- |
 | Source and dependencies → binary | Build from this module with `GOWORK=off`. Review the source and [provenance](PROVENANCE.tsv) of local ACME, JOSE and MTC code. Go module checksums alone cannot authenticate local copies. |
 | Operator → client | Enforce protected configuration and separate account stores. Keep transport roots, certificate roots, EAB, mTLS and ACME account authorization distinct. Preserve both keys across uncertain rotation. |
-| Client ↔ ACME | Authenticate HTTPS, constrain resource origins before signing, bind account, order, CSR, profile, exact identifiers and any predecessor. A challenge or client certificate alone cannot authorize a local install. |
+| Client ↔ ACME | Authenticate HTTPS, constrain resource origins before signing, bind account, order, CSR, explicitly requested profile, exact identifiers and any predecessor. A challenge or client certificate alone cannot authorize a local install. |
 | Client → HTTP-01 or DNS-01 → CA | Publish the proof for the selected challenge. The operator controls webroot writers or DNS changes. The CA observes the actual public response. |
 | CA → client → conventional installation | Verify the issued chain against the selected issuance roots, requested names and subject key. Protect the private key and installation directory separately from public material. |
 | CA, policy publisher, mirror or LDP endpoint → MTC verifier | Apply the selected policy, signer requirements, inclusion, freshness, continuity where available and explicit revocation rule before accepting a representation. Issuance-only output stays unverified. |
@@ -89,6 +89,15 @@ review, interoperability finding or acceptance of residual risk.
 | S24 Tampering | Missing or stale CRL data is mistaken for a clean revocation result. M×H | C2SP requires a current authenticated CRL. Generic policy explicitly selects `crl` or `not-required`. The latter omits checking and forbids mixed CRL inputs. No automatic fallback. An advanced CRL can invalidate an existing server generation. | T24 `TestCurrentRevocationFreshRequiresExplicitPolicy`, `TestGenericTrustPolicyExplicitRevocationChoice`, `TestPublicCRLHighWaterAndInterruptedWrite`. Server refresh is independent. |
 
 ## S16 recovery boundaries
+
+Omitting `--cert-profile` delegates selection to the CA, including in
+issuance-only mode. The client checks an explicit selection against the
+directory before sending the order and against the saved selection when
+reading the order, including on recovery. It never retries without the
+requested profile. Neither choice establishes MTC trust. T16 covers CLI
+validation, payload encoding and rejection of unadvertised profiles in
+`TestIssuanceOnlyIssueWithoutProfile`, `TestGenericOrderProfilePayload` and
+`TestGenericOrderRejectsUnadvertisedProfile`.
 
 An ARI resource, account order list, pagination link or order URL must pass
 the configured origin policy before use. The client checks the ARI window

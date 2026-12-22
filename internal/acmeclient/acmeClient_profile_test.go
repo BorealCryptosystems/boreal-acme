@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/BorealCryptosystems/boreal-acme/internal/acme"
+	acmeAPI "github.com/BorealCryptosystems/boreal-acme/internal/acme/api"
+	"github.com/BorealCryptosystems/boreal-acme/internal/jose"
 )
 
 func TestGenericOrderProfilePayload(t *testing.T) {
@@ -28,5 +30,27 @@ func TestGenericOrderProfilePayload(t *testing.T) {
 	}
 	if !acme.ValidCertificateProfile("mtcshortlived") {
 		t.Fatal("staging profile rejected")
+	}
+}
+
+func TestGenericOrderRejectsUnadvertisedProfile(t *testing.T) {
+	client := &ACMEClient{
+		dirLoc: "https://ca.example/directory",
+		dir:    &acmeAPI.Directory{NewOrder: "https://ca.example/new-order"},
+		acc:    &acme.Account{Status: acme.StatusValid},
+		kid:    "https://ca.example/account/1",
+		Key:    &jose.JSONWebKey{},
+	}
+	identifiers := []acme.Identifier{{Type: acme.DNS, Value: "subscriber.example.test"}}
+	for _, meta := range []*acmeAPI.Meta{
+		nil,
+		{},
+		{Profiles: map[string]string{"other": "Another profile"}},
+	} {
+		client.dir.Meta = meta
+		order, err := client.NewGenericOrderWithProfileContext(t.Context(), identifiers, "", "mtcshortlived")
+		if order != nil || err == nil || err.Error() != "ACME certificate profile is not advertised" {
+			t.Fatalf("unexpected result for unadvertised profile with meta %+v: %v, %v", meta, order, err)
+		}
 	}
 }
