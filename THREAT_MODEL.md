@@ -57,7 +57,7 @@ no shared verdict or test coverage.
 
 Ratings give qualitative likelihood × impact (L low, M medium, H high)
 for an exposed deployment. T1–T24 identify existing evidence or its limits.
-Names refer to Go tests under [cmd](cmd/) and [internal](internal/). A
+Names refer to Go tests under [cmd](https://github.com/BorealCryptosystems/boreal-acme/tree/e724c1f0701648c453f257f0472f079af522c397/cmd) and [internal](https://github.com/BorealCryptosystems/boreal-acme/tree/e724c1f0701648c453f257f0472f079af522c397/internal). A
 reference describes scope only. It conveys no execution result, independent
 review, interoperability finding or acceptance of residual risk.
 

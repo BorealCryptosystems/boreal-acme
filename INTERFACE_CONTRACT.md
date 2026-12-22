@@ -306,7 +306,8 @@ trust to a browser.
 
 Local `mtc sync-relative` and `mtc watch-relative` use the active receipt.
 HTTP 202 delays survive restarts for standalone and relative retrieval.
-Absent or unusable `Retry-After` uses the poll interval. A delay beyond
+Without a usable `Retry-After`, HTTP 202 uses `pollInterval` for standalone
+retrieval and `retryInterval` for relative retrieval. A delay beyond
 `maxRetryAfter` stops automatic retries while retaining the earliest retry
 time for inspection with `mtc order`. The watcher releases its lock between
 attempts. Permanent account errors require operator action. After attachment,

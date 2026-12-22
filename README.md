@@ -12,7 +12,7 @@ local trust configuration determine which operations are available.
 ## Getting started
 
 Follow the [installation guide](INSTALL.md#installing-a-release-binary) to
-verify a release binary. To build from this checkout with Go 1.27.5, run
+verify the package for your platform. To build from this checkout with Go 1.27.5, run
 
 ```sh
 GOWORK=off CGO_ENABLED=0 go build -mod=readonly -trimpath -o mtc-acme-cli ./cmd/mtc-acme-cli

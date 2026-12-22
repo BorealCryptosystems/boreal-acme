@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
-### First public Linux x86-64 release candidate
+### First public Linux x86-64 release
 
 - Build `mtc-acme-cli` from this repository with Go 1.27.5 and
   `GOWORK=off`. The client and tests no longer depend on Bigfoot CA modules

@@ -17,37 +17,37 @@ its Unix socket. The supplied service units require systemd.
 
 ## Installing a release binary
 
-When a Linux x86-64 release is available, use the
-[project releases](https://github.com/BorealCryptosystems/boreal-acme/releases)
-and select the intended version and architecture. Obtain its SHA-256
-manifest and signature material. Authenticate the authorized **Boreal ACME**
-signer and key fingerprint through a separate trusted channel. An unsigned
-checksum from the same download location cannot establish authenticity.
+For Linux x86-64, download the DEB, RPM or portable tar.gz archive from
+[GitHub Releases](https://github.com/BorealCryptosystems/boreal-acme/releases).
+Follow the verification commands in the release notes for your version.
+Confirm the signing fingerprint and its current authorization through an
+independent, trusted Boreal Cryptosystems channel.
 
-Follow the signing format specified by that release. For a standalone binary
-with detached OpenPGP signatures on both the manifest and binary, set
-`BINARY`, `MANIFEST`, `MANIFEST_SIG` and `BINARY_SIG` to the absolute paths of the downloaded files. Set
-`KEYRING` to a protected, independently verified OpenPGP keyring containing
-only the authorized release key. With GnuPG and GNU coreutils, run
+Version 0.1.0 uses the shared Boreal package key. Its historical user ID
+includes `Bigfoot CA Package Signing`. The authorized fingerprint for 0.1.0 is
+`710D 179E 7EE5 5DBC F58B 7683 4BD0 8977 50C2 59BC`.
 
-```sh
-gpgv --keyring "$KEYRING" "$MANIFEST_SIG" "$MANIFEST" &&
-gpgv --keyring "$KEYRING" "$BINARY_SIG" "$BINARY" &&
-sha256sum -- "$BINARY"
-```
+1. Obtain `boreal-packages.asc`, `SHA256SUMS` and `SHA256SUMS.asc` alongside
+   the package. For the tar.gz archive, also obtain its detached `.tar.gz.asc`
+   signature. There is no separate signature on the extracted executable.
+2. Authenticate the public key and verify the OpenPGP signature on the
+   manifest before using its SHA-256 values. Match the exact package filename
+   and verify its digest. Check the embedded DEB `origin` or RPM signatures,
+   or the archive's detached signature. Stop if a check fails or is missing.
+3. Install the verified DEB or RPM with the system package manager. It provides
+   `/usr/bin/mtc-acme-cli` and examples in `/usr/share/doc/boreal-acme/packaging/`.
+   Use `/usr/share/doc/boreal-acme` as the working directory for commands
+   that refer to those examples. Only enable services after configuration.
 
-Check the signing fingerprint and compare the computed digest with the
-**exact filename** in the authenticated manifest. Stop on missing evidence,
-an unexpected signer, a failed check or a mismatch. For an archive, verify
-the downloaded archive before extracting it and follow the release's
-instructions to identify its executable.
-
-For a verified standalone executable in a protected location, an administrator
-can install it with
+For the portable archive, extract the verified file into an empty directory.
+Run the executable there or install it system-wide with administrator access.
+Avoid installing two copies in different directories on your PATH.
 
 ```sh
-sudo install -o root -g root -m 0755 -- "$BINARY" /usr/local/bin/mtc-acme-cli
-/usr/local/bin/mtc-acme-cli --help
+tar -xzf boreal-acme-0.1.0-linux-amd64.tar.gz
+cd boreal-acme-0.1.0-linux-amd64
+./mtc-acme-cli --help
+sudo install -o root -g root -m 0755 -- mtc-acme-cli /usr/local/bin/mtc-acme-cli
 ```
 
 ## Development build
@@ -134,8 +134,8 @@ select the local trust policy.
 After a valid order, `mtc-acme-cli acme order relative --mtc --config CONFIG
 --operation-id ID` can retrieve a landmark-relative representation of the same
 issuance. It needs authenticated landmark information. `standalone-only`
-means there was no alternate. `pending` reports `retryAfterSeconds` for
-an explicit retry. Neither representation is installed by this command.
+means there was no alternate. A `pending` response may include
+`retryAfterSeconds`. Retry explicitly, respecting any reported delay. Neither representation is installed by this command.
 
 ## Let's Encrypt MTC staging
 
@@ -216,16 +216,16 @@ directory or generate a trust policy from an issued certificate. A publisher
 working in this source tree can use the following encoders and validators.
 They are internal Go packages, not a separate command-line utility.
 
-- [GenericTrustPolicyV1](internal/mtc/transport/generic_trust_policy.go)
+- [GenericTrustPolicyV1](https://github.com/BorealCryptosystems/boreal-acme/blob/e724c1f0701648c453f257f0472f079af522c397/internal/mtc/transport/generic_trust_policy.go)
   uses `EncodeGenericTrustPolicyV1` to validate and return canonical bytes
   and the trust identity. Set `mtcTrustProfile` to `generic-policy-v1`.
   Supply the CA and log identifiers, expiry, server-authentication purpose,
   CA key, required cosigners, quorum, trust material, revocation decision
   and explicit limits. An empty `DNSName` allows the client to check all
   CSR names. A nonempty name constrains the order to that single name.
-- [PublicTrustPolicyV2](internal/mtc/transport/public_trust_policy.go)
+- [PublicTrustPolicyV2](https://github.com/BorealCryptosystems/boreal-acme/blob/e724c1f0701648c453f257f0472f079af522c397/internal/mtc/transport/public_trust_policy.go)
   uses `EncodePublicTrustPolicyV2`. Derive its identity from the decoded
-  trust with [TrustStateIdentity](internal/mtc/certificate/trust_identity.go).
+  trust with [TrustStateIdentity](https://github.com/BorealCryptosystems/boreal-acme/blob/e724c1f0701648c453f257f0472f079af522c397/internal/mtc/certificate/trust_identity.go).
   This is the C2SP CA/mirror profile used when `mtcTrustProfile` is omitted
   in a verified MTC client configuration and by the local installer.
   It requires pinned CA and mirror prefixes, transport and issuer trust,
@@ -859,9 +859,11 @@ mtc-acme-cli mtc export-trust --config=/etc/mtc-acme-cli/config.json
 ```
 
 Output includes operational order URLs and generation metadata, never
-private keys. Protect journald retention accordingly. Trust, distribution
-or installation failures preserve the previous accepted generation and do
-not fall back to private mTLS distribution.
+private keys. Protect journald retention accordingly. The client does not fall
+back to private mTLS distribution. If an installation advances durable CRL
+state, even a failed attempt can suspend the previous server generation
+until reverification or verified replacement. Check current server status
+and HTTPS availability before relying on the previous generation.
 
 `export-trust` emits only diagnostic CA/landmark/group IDs, version, digest
 and landmark expiry after a fresh CA/mirror check. The landmark number and
