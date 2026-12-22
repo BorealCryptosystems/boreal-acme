@@ -160,11 +160,11 @@ outside the suggested window without first retrieving ARI advice. An
 explicit `"mtcLifecycle": "bigfoot-v1"` in the local `mtc` configuration
 selects this interoperability path for renewal or rekey. Directory metadata
 alone cannot enable it. The CA must advertise the operation in version 1 of
-`meta.bigfootMtcLifecycle`. Only this adapter uses Bigfoot CA route conventions
-and an additional proof signed by the old subject key, binding the operation,
-previous issuance, new CSR, account and order. Missing capability or proof
-blocks that operation without fallback. Ordinary finalization requires no
-such extension.
+`meta.bigfootMtcLifecycle`. Only the optional adapter uses the route
+conventions defined by Bigfoot CA. It signs an additional proof with the old
+subject key, binding the operation, previous issuance, new CSR, account and
+order. Missing capability or proof blocks that operation without fallback.
+Ordinary finalization requires no such extension.
 
 A resumed renewal or rekey may verify an expired predecessor using the
 recorded `previousVerifiedAt` (generic) or pending `createdAt` (local).

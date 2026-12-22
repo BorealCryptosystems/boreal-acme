@@ -1,8 +1,11 @@
 # Security policy
 
-Boreal ACME is experimental software for research and interoperability
-testing on Linux x86-64. Do not use it in production. No supported release
-lifetime or security response deadline is published.
+Boreal ACME is a standalone ACME client for Linux x86-64. No supported
+release lifetime or security response deadline is published.
+
+Merkle Tree Certificate (MTC) support is experimental. Use the MTC
+workflows only for research and interoperability testing. Do not deploy
+MTCs in production.
 
 ## Report a vulnerability privately
 

@@ -1,8 +1,12 @@
 # Installing and operating Boreal ACME
 
-> **Experimental software for isolated testing.** Read the
-> [threat model](THREAT_MODEL.md) before handling keys. Keep staging and
-> production credentials, trust stores and account state separate.
+Use `mtc-acme-cli acme` for conventional ACME operations. Configure the
+directory URL of your chosen CA. Read the [threat model](THREAT_MODEL.md)
+before handling keys. Keep staging and production credentials, trust
+stores and account state separate.
+
+> **MTC support is experimental.** Run `acme … --mtc` and the local
+> `mtc` installer in an isolated test environment.
 
 ## Prerequisites
 
@@ -23,8 +27,9 @@ Follow the verification commands in the release notes for your version.
 Confirm the signing fingerprint and its current authorization through an
 independent, trusted Boreal Cryptosystems channel.
 
-Version 0.1.0 uses the shared Boreal package key. Its historical user ID
-includes `Bigfoot CA Package Signing`. The authorized fingerprint for 0.1.0 is
+The shared Boreal package signing key for versions 0.1.0 and 0.1.1 carries
+the historical label `Bigfoot CA Package Signing`. This label identifies
+the key only. It does not specify which CA the client uses. The fingerprint is
 `710D 179E 7EE5 5DBC F58B 7683 4BD0 8977 50C2 59BC`.
 
 1. Obtain `boreal-packages.asc`, `SHA256SUMS` and `SHA256SUMS.asc` alongside
@@ -42,10 +47,12 @@ includes `Bigfoot CA Package Signing`. The authorized fingerprint for 0.1.0 is
 For the portable archive, extract the verified file into an empty directory.
 Run the executable there or install it system-wide with administrator access.
 Avoid installing two copies in different directories on your PATH.
+The following example uses 0.1.1. Substitute your verified archive name
+and its corresponding directory for other versions.
 
 ```sh
-tar -xzf boreal-acme-0.1.0-linux-amd64.tar.gz
-cd boreal-acme-0.1.0-linux-amd64
+tar -xzf boreal-acme-0.1.1-linux-amd64.tar.gz
+cd boreal-acme-0.1.1-linux-amd64
 ./mtc-acme-cli --help
 sudo install -o root -g root -m 0755 -- mtc-acme-cli /usr/local/bin/mtc-acme-cli
 ```
@@ -701,12 +708,14 @@ recorded authorization before finalization or installation and clears the
 intent only after it confirms `valid`.
 
 Use `mtc renew --config=...` to reuse the current subject key or
-`mtc rekey --config=...` to create a new subject key. The optional
-`mtcLifecycle: "bigfoot-v1"` configuration selects Bigfoot's experimental
-old-key proof for renew/rekey only when the ACME directory advertises that
-operation. Without this setting, renew/rekey use ordinary RFC 8555
-finalization. An explicit request for the extension fails if the CA
-does not advertise the operation. The example leaves it disabled.
+`mtc rekey --config=...` to create a new subject key. Both commands
+use RFC 8555 finalization by default.
+
+For a CA that supports the optional MTC lifecycle extension, set
+`"mtcLifecycle": "bigfoot-v1"` in the local installer configuration to
+require proof of possession of the previous subject key. The CA must
+advertise the requested operation or the command fails. The example
+leaves the extension disabled.
 
 When the ACME directory advertises renewal information, they also send the
 previous verified certificate's ARI identifier as `replaces` and check it on

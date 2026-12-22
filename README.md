@@ -1,13 +1,14 @@
 # Boreal ACME
 
 Boreal ACME is a standalone command-line ACME client for Linux x86-64.
-Use `mtc-acme-cli` to manage accounts and certificates with a conventional
-CA or to experiment with post-quantum subject keys and Merkle Tree
-Certificates (MTCs). The CA's directory, advertised capabilities and your
-local trust configuration determine which operations are available.
+Use `mtc-acme-cli acme` to manage accounts and request, install, renew or
+revoke X.509 certificates with the ACME certificate authority (CA) of your
+choice. The client supports conventional and post-quantum subject keys.
+Available operations depend on the CA and your local trust configuration.
 
-> **Experimental software for research and interoperability testing.**
-> Do not use it in production. MTC protocols and CA support are evolving.
+> **Merkle Tree Certificate (MTC) support is experimental.** Use
+> `acme … --mtc` and the local `mtc` installer only for research and
+> interoperability testing. Keep these workflows separate from production.
 
 ## Getting started
 
@@ -54,15 +55,19 @@ the same issuance. The generic policy supports `none`, `policy` and
 experimental `ldp-amendment-v1` distribution. A separate C2SP profile
 uses a CA and an independent mirror.
 
+In [issuance-only mode](INSTALL.md#issuance-only-restrictions), omit
+`--cert-profile` to use the CA default. An explicit profile must be
+advertised by the directory and match the order. This mode returns
+**unverified** standalone data. Never install it as a trusted credential.
+
 The [Let's Encrypt staging example](INSTALL.md#lets-encrypt-mtc-staging)
-uses `mtcshortlived` and an ML-DSA-44 subject key. Its explicit
-`mtcIssuanceOnly` mode returns **unverified** standalone data. A completed
-order does not establish trust. No live interoperability result is claimed.
+requests `mtcshortlived` with an ML-DSA-44 subject key. It illustrates the
+workflow without claiming live interoperability.
 
 In the local installer workflow, the server receives the TLS private key
 and independently checks the installation. The account key stays with the
-client. The optional `bigfoot-v1` lifecycle extension requires explicit
-configuration and CA advertisement. For browser-side experiments, see
+client. The optional [lifecycle extension](INTERFACE_CONTRACT.md#acme-resources-and-order-recovery)
+is disabled by default. For browser-side experiments, see
 [Boreal Chromium](https://github.com/BorealCryptosystems/boreal-chromium).
 
 ## Reference

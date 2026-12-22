@@ -1,18 +1,28 @@
 # Changelog
 
-## 0.1.1 (unreleased)
+## 0.1.1
+
+### Fixed
 
 - Allow `acme issue --mtc` in issuance-only mode to use the CA default
   when `--cert-profile` is omitted. An explicit profile must still be
   advertised by the directory and match the order. Output remains unverified.
+
+### Documentation and packaging
+
+- Clarify that Boreal ACME is a standalone client for use with the ACME CA
+  of your choice. The experimental designation applies to MTC workflows.
+- Distinguish the shared Boreal package signing key from the CA used for
+  issuance. Document the optional MTC lifecycle extension separately from
+  standard ACME renewal and rekey.
 
 ## 0.1.0
 
 ### First public Linux x86-64 release
 
 - Build `mtc-acme-cli` from this repository with Go 1.27.5 and
-  `GOWORK=off`. The client and tests no longer depend on Bigfoot CA modules
-  or its workspace. [Provenance](PROVENANCE.tsv) records the adapted sources.
+  `GOWORK=off`. The build and tests use this repository and its declared
+  Go modules. [Provenance](PROVENANCE.tsv) records the adapted sources.
 - Manage ACME accounts, key changes, EAB, mTLS, orders, authorizations,
   HTTP-01 and DNS-01 challenges, external CSRs and multi-name requests.
 - Verify and optionally install X.509 chains, renew or replace keys, query
